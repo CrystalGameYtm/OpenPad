@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Fix**: the `setup-hide --service` systemd service exited at once and restarted in a loop: `serve` saw the service as "already running" (itself) and quit with status 0, so hiding never worked. The service's own process is no longer counted.
 - **Easier installation (Linux)**: `./install.sh` in the repository root does everything in one go (private venv in `~/.local/share/gamepad-remapd`, `~/.local/bin/gamepad-remapd`, udev/uinput/group through one `sudo`, systemd user service; `--no-service`, `--no-system`, `--uninstall`). New command `gamepad-remapd link` prints the Web UI sign-in link. README rewritten shorter; translation and D-pad/output-protocol details moved to `docs/development.md`.
 - **Web UI**: the gamepad diagram is clickable (a click selects the input; the table row, the input chip and a new detail card with the target editor stay in sync; chips and rows work from the keyboard), an "unsaved changes" marker with a highlighted Save button, and an "auto-detected layout" badge. See `docs/ui-concept.md`.
 - **Security fixes** (from an external review):

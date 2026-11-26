@@ -87,10 +87,18 @@ def needs_group(group: str, rules_file: Path = F_HIDRAW) -> bool:
     return gid is not None and gid != os.getegid() and gid not in os.getgroups()
 
 
-def service_active(runner=subprocess.run) -> bool:
+def service_active(runner=subprocess.run, own_pid: Optional[int] = None) -> bool:
+    """Whether the gamepad-remapd systemd service is running *another* process.
+    The service's own process must not count (it would see itself as "already running" and exit in a restart loop)."""
+    own_pid = os.getpid() if own_pid is None else own_pid
     try:
         r = runner(["systemctl", "is-active", "--quiet", "gamepad-remapd.service"], check=False)
-        return r.returncode == 0
+        if r.returncode != 0:
+            return False
+        m = runner(["systemctl", "show", "-p", "MainPID", "--value", "gamepad-remapd.service"],
+                   check=False, capture_output=True, text=True)
+        out = (getattr(m, "stdout", "") or "").strip()
+        return not (out.isdigit() and int(out) == own_pid)
     except (OSError, ValueError):
         return False
 

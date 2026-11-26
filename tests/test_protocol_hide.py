@@ -191,6 +191,11 @@ class RegroupServe(unittest.TestCase):
         from gamepad_remapd.tools import setup_hide as sh
         self.assertTrue(sh.service_active(lambda *a, **k: SimpleNamespace(returncode=0)))
         self.assertFalse(sh.service_active(lambda *a, **k: SimpleNamespace(returncode=3)))
+        # the service's own process (MainPID == our pid) is not "another running instance"
+        def run(cmd, **k):
+            return SimpleNamespace(returncode=0, stdout="4242\n")
+        self.assertFalse(sh.service_active(run, own_pid=4242))
+        self.assertTrue(sh.service_active(run, own_pid=1))
         def boom(*a, **k):
             raise FileNotFoundError
         self.assertFalse(sh.service_active(boom))
