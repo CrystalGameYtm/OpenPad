@@ -367,7 +367,7 @@ class Manager:
             gid = group_gid(HIDE_GROUP)
             if gid is not None and _os.stat(info.path).st_gid == gid:
                 return (tr('\n'
-                           '  {0} is closed to group {1} (setup-hide): run the daemon with it — `sudo -g {2} -u $USER env PYTHONPATH=src python3 -m gamepad_remapd serve` or the service (`setup-hide --service`); to undo the hiding: `setup-hide --uninstall`', info.path, HIDE_GROUP, HIDE_GROUP))
+                           '  {0} is closed to group {1} (setup-hide): run the daemon with it — `sudo -g {2} -u $USER gamepad-remapd serve` or the service (`setup-hide --service`); to undo the hiding: `setup-hide --uninstall`', info.path, HIDE_GROUP, HIDE_GROUP))
         except (OSError, ImportError):
             pass
         return ""

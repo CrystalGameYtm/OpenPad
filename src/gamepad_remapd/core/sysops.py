@@ -153,3 +153,28 @@ def rumble(session, strong: float, weak: float, ms: int) -> Dict[str, Any]:
     time.sleep(ms / 1000.0)
     session._on_rumble(0, 0)
     return {"ms": ms}
+
+
+def setup_hide(cfg: DaemonConfig, vid: str = "", pid: str = "", *, uninstall: bool = False,
+               runner=None, which=None, daemon_pid: Optional[int] = None) -> Dict[str, Any]:
+    """Hiding setup from the Web UI: runs `setup-hide` through pkexec (the desktop shows its own password dialog).
+    -> {"ok", "text", "handover"}; handover=True means: this daemon must exit now and the new service takes over."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+    from ..tools import setup_hide as sh
+    if os.name != "posix":
+        raise ValueError(tr('setup-hide is Linux only (on Windows see `hidhide`)'))
+    if (which or shutil.which)("pkexec") is None:
+        raise ValueError(tr('pkexec (polkit) was not found: run in a terminal: gamepad-remapd setup-hide --hide {0}:{1} --service', vid or "VID", pid or "PID"))
+    argv = sh.pkexec_argv(vid, pid, daemon_pid=daemon_pid or os.getpid(), config_dir=str(cfg.config_dir), uninstall=uninstall)
+    try:
+        r = (runner or subprocess.run)(argv, check=False, capture_output=True, text=True, timeout=180,
+                                       stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise ValueError(tr('No answer to the password dialog within 3 minutes'))
+    text = ((getattr(r, "stdout", "") or "") + (getattr(r, "stderr", "") or "")).strip()
+    ok = r.returncode == 0
+    if not ok and r.returncode in (126, 127):
+        text = (text + "\n" if text else "") + tr('Authorization was cancelled or no polkit agent is running. Use the terminal command instead.')
+    return {"ok": ok, "text": text, "handover": ok and not uninstall}

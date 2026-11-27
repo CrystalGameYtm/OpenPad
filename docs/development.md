@@ -24,14 +24,16 @@ To keep experiments away from your own configuration, point the daemon at a scra
 GAMEPAD_REMAPD_HOME=/tmp/gpr-dev python3 -m gamepad_remapd serve --no-web
 ```
 
-On Linux, real hardware needs access to `/dev/hidraw*` and `/dev/uinput`: run `sudo packaging/linux/install.sh` (udev rules, the `uinput` module, the `input` group, real-time limits), then log out and in. `gamepad-remapd udev-rules` and `setup-hide` generate rules for your own devices.
+For development install the clone into a virtual environment (`python3 -m venv .venv && .venv/bin/pip install -e ".[web]"`) and use the `gamepad-remapd` command from it.
+
+On Linux, real hardware needs access to `/dev/hidraw*` and `/dev/uinput`: run `gamepad-remapd install-system` (asks for sudo) (udev rules, the `uinput` module, the `input` group, real-time limits), then log out and in. `gamepad-remapd udev-rules` and `setup-hide` generate rules for your own devices.
 
 ## Tests
 
 The suite uses `unittest` and needs no hardware, no `/dev/uinput` and no `aiohttp`: devices, output and time are faked (`tests/fakes.py`).
 
 ```sh
-env PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -t .
+python3 -W error::ResourceWarning -m unittest discover -s tests -t .
 ```
 
 This is exactly what CI runs on Python 3.11, 3.12 and 3.13 (`.github/workflows/ci.yml`). `-W error::ResourceWarning` turns an unclosed file or socket into a failure.

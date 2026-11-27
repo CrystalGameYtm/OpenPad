@@ -17,32 +17,36 @@ and pads with extra buttons (M1–M6, C, Z, paddles).
 
 ## Install (Linux)
 
-You need Python 3.11+ and `git`. Then, in a terminal:
+The program is installed from a **release** (no git clone, no building). You need Python 3.11+ and `curl`.
 
 ```bash
-git clone https://github.com/CrystalGameYtm/OpenPad.git
-cd OpenPad
-./install.sh
+# the rolling pre-release build (currently the only one):
+curl -fsSL https://github.com/CrystalGameYtm/OpenPad/releases/download/canary/install.sh | bash -s -- --canary
+# a stable release, when there is one:
+curl -fsSL https://github.com/CrystalGameYtm/OpenPad/releases/latest/download/install.sh | bash
 ```
 
-The script puts the program in its own folder (`~/.local/share/gamepad-remapd`), asks for your `sudo` password once to allow access to
-gamepads, and starts the program at login. **Log out and back in once** afterwards. To remove it all: `./install.sh --uninstall`
-(your profiles are kept). Options: `--no-service` (no autostart), `--no-system` (skip the `sudo` step).
+Or download `install.sh` from the [Releases](https://github.com/CrystalGameYtm/OpenPad/releases) page and run `bash install.sh --canary`.
+It puts the program in its own folder (`~/.local/share/gamepad-remapd`), adds the command `gamepad-remapd`, asks for your `sudo`
+password once to allow access to gamepads, and starts the program at login. Options: `--no-service`, `--no-system`, `--wheel FILE`
+(a file you downloaded), `--uninstall` (your profiles are kept). Re-run the same command to update.
 
-Then plug in the gamepad and open the link that this command prints:
+Then plug in the gamepad and:
 
 ```bash
 gamepad-remapd list     # is the gamepad found?
 gamepad-remapd link     # the sign-in link of the web page (open it once per browser)
 ```
 
-Without the script: `pip install -e ".[web]"` and `sudo packaging/linux/install.sh`; run it with `gamepad-remapd serve`.
-Pre-release builds (the `canary` release on GitHub) install with `pip install --pre <wheel URL>[web]`.
+If the terminal says "command not found", open a new terminal (the installer adds `~/.local/bin` to the PATH of fish) or use the full path
+`~/.local/bin/gamepad-remapd`. Developers run from a clone instead: see [Development](docs/development.md).
 
 ## Install (Windows)
 
-Install the [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver and restart, install Python 3.11+, then
-`pip install ".[windows]"` and `gamepad-remapd serve`. Details and hiding the original: [packaging/windows/README.md](packaging/windows/README.md).
+Download the wheel (`.whl`) from the [Releases](https://github.com/CrystalGameYtm/OpenPad/releases) page, install the
+[ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver and restart, then in a terminal:
+`pip install "gamepad_remapd[windows] @ file:///C:/path/to/the.whl"` and `gamepad-remapd serve`.
+Details and hiding the original: [packaging/windows/README.md](packaging/windows/README.md).
 
 ## First steps
 
@@ -91,8 +95,8 @@ no rumble, the web page asks for a token, a game sees the gamepad twice.
 * [Architecture](docs/architecture.md) · [Web API](docs/api.md) · [Development, tests and translations](docs/development.md)
 * [Web UI concept](docs/ui-concept.md) · [Changelog](CHANGELOG.md)
 
-Run from the repository without installing: `env PYTHONPATH=src python3 -m gamepad_remapd <command>`.
-Tests: `env PYTHONPATH=src python3 -W error::ResourceWarning -m unittest discover -s tests -t .`
+The program always runs as an installed package (a release, or `pip install -e .` for development); there is no run-from-sources mode.
+Tests (after `pip install -e .`): `python3 -W error::ResourceWarning -m unittest discover -s tests -t .`
 
 ## License
 

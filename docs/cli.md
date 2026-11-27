@@ -2,7 +2,7 @@
 
 ```sh
 gamepad-remapd [--config FILE] [--config-dir DIR] [-v] [--version] <command> [options]
-python -m gamepad_remapd <command> ...          # same thing, from a source checkout: PYTHONPATH=src
+python -m gamepad_remapd <command> ...          # the same, in the environment where the program is installed
 ```
 
 Without a command the program prints the help and exits. Command output and `--help` are in English unless

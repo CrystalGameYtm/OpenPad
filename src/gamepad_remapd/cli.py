@@ -62,7 +62,15 @@ def cmd_serve(args) -> int:
             print(tr('WARNING: sudo and setpriv (util-linux) are required for --privileged; continuing without full hiding.'),
                   file=sys.stderr)
     from .daemon import run_all
-    run_all(_cfg(args))
+    from .ipc.protocol import DaemonAlreadyRunning
+    try:
+        run_all(_cfg(args))
+    except DaemonAlreadyRunning:
+        print(tr('The daemon is already running (most likely as a service), so a second one was not started.\n'
+                 '  Web UI sign-in link:  gamepad-remapd link\n'
+                 '  Log:                  journalctl --user -u gamepad-remapd -f\n'
+                 '  Stop it to run by hand:  systemctl --user stop gamepad-remapd   (or: sudo systemctl stop gamepad-remapd)'), file=sys.stderr)
+        return 1
     return 0
 
 
@@ -336,18 +344,47 @@ def cmd_setup_hide(args) -> int:
         return 1
     if os.geteuid() != 0 and not args.dry_run:
         sh.reexec_with_sudo(sys.argv[1:])
-    user = os.environ.get("SUDO_USER") or getpass.getuser()
     import pwd
+    pk = os.environ.get("PKEXEC_UID", "")           # through pkexec (the Web UI): the real user, not root
+    user = os.environ.get("SUDO_USER") or (pwd.getpwuid(int(pk)).pw_name if pk.isdigit() else getpass.getuser())
     uid = pwd.getpwnam(user).pw_uid
-    project = Path(__file__).resolve().parents[2]
-    src = str(Path(__file__).resolve().parents[1])
     access = list(pairs_from_layouts(layouts))
     known = {(str(v).lower().zfill(4), str(pid).lower().zfill(4) if pid else None) for v, pid, _ in access}
     access += [(v, pid, c) for v, pid, c in hide if (v.lower().zfill(4), pid.lower().zfill(4)) not in known]   
     files, cmds = sh.plan(access, hide, user=user, uid=uid,
-                          service=args.service, project_dir=str(project), python=sys.executable,
-                          src_dir=src if (project / "src").is_dir() else None)
-    return sh.run(files, cmds, None, dry_run=args.dry_run)
+                          service=args.service, python=sys.executable,
+                          start_now=not args.handover)
+    rc = sh.run(files, cmds, None, dry_run=args.dry_run)
+    if args.handover and args.service and not args.dry_run and rc == 0:
+        subprocess.Popen(sh.handover_argv(args.handover), start_new_session=True,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return rc
+
+
+def cmd_install_system(args) -> int:
+    """Linux: udev rules, uinput, real-time limits, the group `input` (root; asks for sudo itself)."""
+    import getpass
+    from .tools import install_system as ins
+    if os.name != "posix":
+        print(tr('install-system is Linux only'), file=sys.stderr)
+        return 1
+    if os.geteuid() != 0:
+        argv = ["install-system"] + (["--uninstall"] if args.uninstall else ["--user", args.user or getpass.getuser()])
+        from .tools import setup_hide as sh
+        sh.reexec_with_sudo(argv)
+    if args.uninstall:
+        return ins.uninstall_system()
+    user = args.user or os.environ.get("SUDO_USER")
+    return ins.install_system(user)
+
+
+def cmd_install_service(args) -> int:
+    """Linux: the systemd user service (starts the daemon at login)."""
+    from .tools import install_system as ins
+    if os.name != "posix":
+        print(tr('install-service is Linux only'), file=sys.stderr)
+        return 1
+    return ins.uninstall_service() if args.uninstall else ins.install_service(start=not args.no_start)
 
 
 def cmd_unhide(args) -> int:
@@ -539,6 +576,15 @@ def build_parser() -> argparse.ArgumentParser:
                    help=tr('together with --hide: print rules that close /dev/hidrawN itself to everyone except the GROUP group (the daemon is started with this group; no root). The file is 71-…, not 69-…'))
     u.set_defaults(fn=cmd_udev)
 
+    isy = sub.add_parser("install-system", help=tr('Linux: device access for your user (udev rules, uinput, group input), through sudo'))
+    isy.add_argument("--user", help=tr('the user to add to the group input (default: you)'))
+    isy.add_argument("--uninstall", action="store_true", help=tr('remove the files this command wrote'))
+    isy.set_defaults(fn=cmd_install_system)
+    isv = sub.add_parser("install-service", help=tr('Linux: start the daemon at login (systemd user service)'))
+    isv.add_argument("--no-start", action="store_true", help=tr('enable only, do not start now'))
+    isv.add_argument("--uninstall", action="store_true", help=tr('remove the user service'))
+    isv.set_defaults(fn=cmd_install_service)
+
     uh = sub.add_parser("unhide", help=tr('Linux: restore permissions on the original gamepad nodes after a daemon crash'))
     uh.set_defaults(fn=cmd_unhide)
     sl = sub.add_parser("sdl-list", help=tr('what SDL3 sees (a hiding check): the list of joysticks'))
@@ -548,6 +594,7 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("--hide", action="append", metavar="VID:PID", help=tr('what to hide (can be repeated)'))
     sh.add_argument("--auto", action="store_true", help=tr('hide all gamepads with a layout that are connected now'))
     sh.add_argument("--service", action="store_true", help=tr('install a systemd service: the daemon starts by itself as your user with CAP_FOWNER (it can close the original hidraw)'))
+    sh.add_argument("--handover", type=int, metavar="PID", help=argparse.SUPPRESS)   # used by the Web UI: start the service after PID exits
     sh.add_argument("--dry-run", action="store_true", help=tr('only show what would be done'))
     sh.add_argument("--uninstall", action="store_true", help=tr('remove the rules and the service'))
     sh.set_defaults(fn=cmd_setup_hide)

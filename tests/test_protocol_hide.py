@@ -90,17 +90,18 @@ class SetupHide(unittest.TestCase):
         from gamepad_remapd.tools import setup_hide as sh
         hide = [("04b4", "2412", "Flydigi")]
         files, cmds = sh.plan([("04b4", "2412", "Flydigi")], hide, user="u", uid=1000,
-                              service=True, project_dir="/p", python="/usr/bin/python3", src_dir="/p/src")
+                              service=True, python="/usr/bin/python3")
         self.assertEqual(set(files), {sh.F_ACCESS, sh.F_HIDE, sh.UNIT_PATH})        
         unit = files[sh.UNIT_PATH]
         self.assertIn("User=u", unit)
         self.assertNotIn("Group=", unit)
         self.assertIn("AmbientCapabilities=CAP_FOWNER CAP_SYS_NICE", unit)
         self.assertIn("ExecStopPost=+/usr/bin/udevadm trigger", unit)
-        self.assertIn("PYTHONPATH=/p/src", unit)
+        self.assertNotIn("PYTHONPATH", unit)          # always the installed program, never a source tree
+        self.assertNotIn("WorkingDirectory", unit)
         self.assertIn("XDG_RUNTIME_DIR=/run/user/1000", unit)
         self.assertIn(["systemctl", "enable", "--now", "gamepad-remapd.service"], cmds)
-        files2, cmds2 = sh.plan([], hide, user="u", uid=1, service=False, project_dir="/p", python="py", src_dir=None)
+        files2, cmds2 = sh.plan([], hide, user="u", uid=1, service=False, python="py")
         self.assertNotIn(sh.UNIT_PATH, files2)
         self.assertNotIn(["systemctl", "daemon-reload"], cmds2)
 
@@ -108,7 +109,7 @@ class SetupHide(unittest.TestCase):
         import io
         from gamepad_remapd.tools import setup_hide as sh
         files, cmds = sh.plan([], [("04b4", "2412", "x")], user="u", uid=1, service=False,
-                              project_dir="/p", python="py", src_dir=None)
+                              python="py")
         buf = io.StringIO()
         sh.run(files, cmds, None, dry_run=True, out=buf)
         self.assertIn("69-gamepad-remapd-hide.rules", buf.getvalue())
@@ -137,7 +138,7 @@ class SetupHide(unittest.TestCase):
         a = sh.fowner_exec_argv(1000, 1000, ["serve", "--port", "9"], environ={"PYTHONPATH": "src", "A": "b"}, python="py")
         self.assertEqual(a[:2], ["sudo", "setpriv"])
         self.assertIn("--ambient-caps=+fowner,+sys_nice", a)
-        self.assertIn("PYTHONPATH=src", a)
+        self.assertNotIn("PYTHONPATH=src", a)
         self.assertIn("GAMEPAD_REMAPD_NO_REEXEC=1", a)
         self.assertEqual(a[-5:], ["py", "-m", "gamepad_remapd", "serve", "--port", "9"][-5:])
 
@@ -160,7 +161,7 @@ class RegroupServe(unittest.TestCase):
                                environ={"PYTHONPATH": "src", "HOME": "/home/u", "XDG_RUNTIME_DIR": "/run/user/1000", "X": "y"},
                                python="/usr/bin/python3")
         self.assertEqual(a[:5], ["sudo", "-g", "gamepad-remapd", "-u", "u"])
-        self.assertIn("PYTHONPATH=src", a)
+        self.assertNotIn("PYTHONPATH=src", a)
         self.assertIn("XDG_RUNTIME_DIR=/run/user/1000", a)
         self.assertIn("GAMEPAD_REMAPD_NO_REEXEC=1", a)
         self.assertNotIn("X=y", a)
@@ -205,7 +206,7 @@ class SetupHideAccess(unittest.TestCase):
     def test_hide_target_gets_access_rule(self):
         from gamepad_remapd.tools import setup_hide as sh
         files, _ = sh.plan([("04b4", "2412", "Flydigi"), ("d7d7", "0041", "BT Flydigi")], [("d7d7", "0041", "x")],
-                           user="u", uid=1, service=False, project_dir="/p", python="py", src_dir=None)
+                           user="u", uid=1, service=False, python="py")
         self.assertIn('ATTRS{idVendor}=="d7d7", ATTRS{idProduct}=="0041"', files[sh.F_ACCESS])
         self.assertIn('KERNELS=="0005:D7D7:0041.*"', files[sh.F_ACCESS])
 

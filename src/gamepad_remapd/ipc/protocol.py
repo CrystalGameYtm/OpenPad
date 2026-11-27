@@ -45,6 +45,10 @@ def parse_endpoint(ep: str) -> Tuple[str, ...]:
     raise ValueError(tr('invalid endpoint {0!r}: expected unix:/path or tcp:host:port', ep))
 
 
+class DaemonAlreadyRunning(RuntimeError):
+    """Another daemon answers on the control socket."""
+
+
 async def start_server(handler: Callable[[asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]],
                        endpoint: str) -> asyncio.AbstractServer:
     ep = parse_endpoint(endpoint)
@@ -57,7 +61,7 @@ async def start_server(handler: Callable[[asyncio.StreamReader, asyncio.StreamWr
             try:
                 _, w = await asyncio.open_unix_connection(path)
                 w.close()
-                raise RuntimeError(tr('the daemon is already running ({0})', path))
+                raise DaemonAlreadyRunning(tr('the daemon is already running ({0})', path))
             except (ConnectionRefusedError, FileNotFoundError):
                 os.unlink(path)                 # a "dead" socket left over from a previous run
         old = os.umask(0o177)                   

@@ -105,7 +105,7 @@ def generate_hide_hidraw(pairs: Iterable[Tuple[str, str, str]], group: str = "ga
                                                                                                '# Keep 70-gamepad-remapd.rules and 69-...-hide.rules (without --hidraw-group) alongside this file.\n'
                                                                                                '# Once:  sudo groupadd -f {0}   (do NOT add yourself to this group!)\n'
                                                                                                '# Apply: sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=hidraw ; reconnect the gamepad\n'
-                                                                                               '# Run the daemon: sudo -g {1} -u $USER env PYTHONPATH=src python3 -m gamepad_remapd serve\n'
+                                                                                               '# Run the daemon: sudo -g {1} -u $USER gamepad-remapd serve\n'
                                                                                                '# (the daemon has the group, your programs do not, so SDL/games cannot open the original hidraw)\n', group, group)]
     for vid, pid, comment in pairs:
         key = (vid.lower().zfill(4), pid.lower().zfill(4))

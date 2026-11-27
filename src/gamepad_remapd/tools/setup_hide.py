@@ -28,16 +28,14 @@ F_HIDE = RULES_DIR / "69-gamepad-remapd-hide.rules"
 F_HIDRAW = RULES_DIR / "71-gamepad-remapd-hide-hidraw.rules"
 
 
-def unit_text(user: str, uid: int, project_dir: str, python: str, src_dir: Optional[str]) -> str:
-    env = f"Environment=PYTHONPATH={src_dir}\n" if src_dir else ""
+def unit_text(user: str, uid: int, python: str) -> str:
     return (
         "[Unit]\nDescription=gamepad-remapd (gamepad remapper)\nAfter=systemd-udevd.service\n"
         "StartLimitIntervalSec=0\n\n"
         "[Service]\n"
         f"User={user}\nSupplementaryGroups=input\n"
         "AmbientCapabilities=CAP_FOWNER CAP_SYS_NICE\nCapabilityBoundingSet=CAP_FOWNER CAP_SYS_NICE\n"
-        f"Environment=XDG_RUNTIME_DIR=/run/user/{uid}\n{env}"
-        f"WorkingDirectory={project_dir}\n"
+        f"Environment=XDG_RUNTIME_DIR=/run/user/{uid}\n"
         f"ExecStart={python} -m gamepad_remapd serve\n"
         "ExecStopPost=+/usr/bin/udevadm trigger --action=change --subsystem-match=hidraw\n"
         "Restart=always\nRestartSec=3\n\n"
@@ -45,17 +43,39 @@ def unit_text(user: str, uid: int, project_dir: str, python: str, src_dir: Optio
 
 
 def plan(pairs: Sequence[Tuple[str, Optional[str], str]], hide: Sequence[Tuple[str, str, str]], *,
-         user: str, uid: int, service: bool, project_dir: str, python: str, src_dir: Optional[str]
-         ) -> Tuple[Dict[Path, str], List[List[str]]]:
+         user: str, uid: int, service: bool, python: str,
+         start_now: bool = True) -> Tuple[Dict[Path, str], List[List[str]]]:
     """-> (files to write, commands to run AFTER writing). Rules: 69 (evdev) and 70 (user access)."""
     files: Dict[Path, str] = {F_ACCESS: generate(list(pairs)), F_HIDE: generate_hide(hide)}
     cmds: List[List[str]] = [["udevadm", "control", "--reload"],
                              ["udevadm", "trigger", "--subsystem-match=hidraw"],
                              ["udevadm", "trigger", "--subsystem-match=input"]]
     if service:
-        files[UNIT_PATH] = unit_text(user, uid, project_dir, python, src_dir)
-        cmds += [["systemctl", "daemon-reload"], ["systemctl", "enable", "--now", "gamepad-remapd.service"]]
+        files[UNIT_PATH] = unit_text(user, uid, python)
+        cmds += [["systemctl", "daemon-reload"],
+                 ["systemctl", "enable", *(["--now"] if start_now else []), "gamepad-remapd.service"]]
     return files, cmds
+
+
+def handover_argv(pid: int) -> List[str]:
+    """A detached command (run as root): wait until the process `pid` (the old unprivileged daemon) exits, then start the service,
+    so the two never fight over the port and the devices."""
+    pid = int(pid)                       # (a non-number raises ValueError: nothing is ever interpolated into the shell)
+    script = f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 30 ]; do i=$((i+1)); sleep 1; done; systemctl start gamepad-remapd.service"
+    return ["sh", "-c", script]
+
+
+def pkexec_argv(vid: str, pid: str, *, daemon_pid: int, config_dir: str, python: str = sys.executable,
+                uninstall: bool = False, home: Optional[str] = None) -> List[str]:
+    """The command through which the daemon asks the desktop's polkit agent (a password dialog) to set up / remove hiding."""
+    import re as _re
+    if not uninstall and not (_re.fullmatch(r"[0-9a-fA-F]{1,4}", str(vid)) and _re.fullmatch(r"[0-9a-fA-F]{1,4}", str(pid))):
+        raise ValueError(tr('VID and PID must be hexadecimal (for example 04b4 and 2412)'))
+    env = ["env", f"HOME={home or os.path.expanduser('~')}"]
+    cmd = ["pkexec", *env, python, "-m", "gamepad_remapd", "--config-dir", str(config_dir), "setup-hide"]
+    if uninstall:
+        return cmd + ["--uninstall"]
+    return cmd + ["--hide", f"{vid}:{pid}", "--service", "--handover", str(int(daemon_pid))]
 
 
 def uninstall_plan(existing=lambda p: p.exists()) -> Tuple[List[Path], List[List[str]]]:
@@ -116,7 +136,7 @@ def has_fowner(status_path: str = "/proc/self/status") -> bool:
 
 def fowner_exec_argv(uid: int, gid: int, argv: Sequence[str], environ=os.environ, python: str = sys.executable) -> List[str]:
     """sudo setpriv …: the same user and group, but with CAP_FOWNER/CAP_SYS_NICE (no root rights for anything else)."""
-    keep = ("PYTHONPATH", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "HOME")
+    keep = ("XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "HOME")
     env = [f"{k}={environ[k]}" for k in keep if k in environ] + ["GAMEPAD_REMAPD_NO_REEXEC=1"]
     return ["sudo", "setpriv", f"--reuid={uid}", f"--regid={gid}", "--init-groups",
             "--inh-caps=+fowner,+sys_nice", "--ambient-caps=+fowner,+sys_nice",
@@ -130,7 +150,7 @@ def reexec_privileged(argv: Sequence[str]) -> None:
 
 def group_exec_argv(group: str, user: str, argv: Sequence[str], environ=os.environ, python: str = sys.executable) -> List[str]:
     """sudo -g <group> -u <user> env … python -m gamepad_remapd <argv>: the same, but with the hiding group."""
-    keep = ("PYTHONPATH", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "HOME")
+    keep = ("XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "HOME")
     env = [f"{k}={environ[k]}" for k in keep if k in environ] + ["GAMEPAD_REMAPD_NO_REEXEC=1"]
     return ["sudo", "-g", group, "-u", user, "env", *env, python, "-m", "gamepad_remapd", *argv]
 
@@ -142,7 +162,7 @@ def reexec_with_group(group: str, user: str, argv: Sequence[str]) -> None:
 
 def reexec_with_sudo(argv: Sequence[str]) -> None:
     """Not root -> repeat the same command via sudo (it asks for the password itself)."""
-    env = ["env"] + [f"{k}={os.environ[k]}" for k in ("PYTHONPATH", "XDG_CONFIG_HOME") if k in os.environ]
+    env = ["env"] + [f"{k}={os.environ[k]}" for k in ("XDG_CONFIG_HOME",) if k in os.environ]
     os.execvp("sudo", ["sudo", *env, sys.executable, "-m", "gamepad_remapd", *argv])
 
 
