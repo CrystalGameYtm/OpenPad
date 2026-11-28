@@ -12,7 +12,7 @@ receiver (protocol 0x81) and Xbox One (subclass 0x47); they keep using evdev.
 The device state is packed into the same "synthetic report" as for evdev (logic/evdev_layout.py), so the layout,
 profiles and the UI behave exactly as with `xpad`. The capabilities are those that `xpad` would report.
 
-Needs read/write access to /dev/bus/usb/BBB/DDD (see packaging/linux/udev/70-gamepad-remapd.rules).
+Needs read/write access to /dev/bus/usb/BBB/DDD (`gamepad-remapd install-system`).
 """
 from __future__ import annotations
 
@@ -366,7 +366,7 @@ class XusbDevice(EvdevDevice):
         try:
             fs.open(self.info.path)
         except PermissionError as e:
-            raise PermissionError(e.errno, tr('no access to {0}: install the udev rules (packaging/linux/udev/70-gamepad-remapd.rules) '
+            raise PermissionError(e.errno, tr('no access to {0}: install the udev rules (`gamepad-remapd install-system`) '
                                               'or run with sudo', self.info.path)) from e
         self._fs = fs
         try:

@@ -12,14 +12,17 @@ from __future__ import annotations
 
 import os
 import random
+import sys
 import time
 from typing import List
 
-from ..config import BUILTIN_LAYOUTS, BUILTIN_PROFILES
-from ..logic.layout import DeviceLayout, ReportParser
-from ..logic.pipeline import Pipeline
-from ..logic.profile import compile_profile
+from gamepad_remapd.config import BUILTIN_LAYOUTS, BUILTIN_PROFILES
+from gamepad_remapd.logic.layout import DeviceLayout, ReportParser
+from gamepad_remapd.logic.pipeline import Pipeline
+from gamepad_remapd.logic.profile import compile_profile
 import json
+from gamepad_remapd.i18n import tr
+from tools import _common as common
 
 
 def synth_reports(layout: DeviceLayout, n: int, seed: int = 1) -> List[bytes]:
@@ -48,11 +51,11 @@ def synth_reports(layout: DeviceLayout, n: int, seed: int = 1) -> List[bytes]:
 def run(reports: int = 200_000, profile: str = "precision_aim", layout_id: str = "sony_ds4_usb") -> dict:
     layout = DeviceLayout.from_file(BUILTIN_LAYOUTS / f"{layout_id}.json")
     if os.name == "posix":
-        from ..output.uinput_linux import UinputPad, SPECS
+        from gamepad_remapd.output.uinput_linux import UinputPad, SPECS
         fd = os.open(os.devnull, os.O_WRONLY)
         out = UinputPad(SPECS["xbox360"], fd=fd)
     else:                                   # Windows: no uinput; the system call cost is not included in the measurement
-        from ..output.dry import DryPad
+        from gamepad_remapd.output.dry import DryPad
         fd, out = -1, DryPad()
     pipe = Pipeline(out)
     parser = ReportParser(layout)
@@ -73,3 +76,24 @@ def run(reports: int = 200_000, profile: str = "precision_aim", layout_id: str =
     st["profile"] = profile
     st["layout"] = layout_id
     return st
+
+
+def main(argv=None) -> int:
+    import json
+
+    def build():
+        b = common.parser(tr('measure the software latency of the Pipeline'))
+        b.add_argument("--reports", type=int, default=200_000)
+        b.add_argument("--profile", default="precision_aim")
+        b.add_argument("--layout", default="sony_ds4_usb")
+        return b
+    args = common.start(argv, build)
+    st = run(args.reports, args.profile, args.layout)
+    print(json.dumps(st, indent=2, ensure_ascii=False))
+    ok = st.get("p999_us", 0) < 1500
+    print(tr('\nbudget 1500 µs (p99.9): ') + (tr('MET') if ok else tr('EXCEEDED')), file=sys.stderr)
+    return 0 if ok else 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())

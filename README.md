@@ -12,7 +12,7 @@ and pads with extra buttons (M1–M6, C, Z, paddles).
 * Learns an unknown gamepad with a calibration wizard; hides the original gamepad from games so they see only the virtual one.
 * Low latency: processing a report takes tens of microseconds.
 
-> What has been tested on real hardware is in [STATUS.md](STATUS.md). The Windows part is written from documentation and has only been
+> What has been tested on real hardware is in [docs/STATUS.md](docs/STATUS.md). The Windows part is written from documentation and has only been
 > tested with simulations: expect small bugs there.
 
 ## Install (Linux)
@@ -46,7 +46,7 @@ If the terminal says "command not found", open a new terminal (the installer add
 Download the wheel (`.whl`) from the [Releases](https://github.com/CrystalGameYtm/OpenPad/releases) page, install the
 [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver and restart, then in a terminal:
 `pip install "gamepad_remapd[windows] @ file:///C:/path/to/the.whl"` and `gamepad-remapd serve`.
-Details and hiding the original: [packaging/windows/README.md](packaging/windows/README.md).
+Details, limitations and hiding the original: [docs/windows.md](docs/windows.md).
 
 ## First steps
 
@@ -90,7 +90,7 @@ no rumble, the web page asks for a token, a game sees the gamepad twice.
 
 ## More
 
-* [Command-line reference](docs/cli.md) · [Configuration](docs/configuration.md) · [Profiles](docs/profiles.md)
+* [Command-line reference](docs/cli.md) · [Diagnostic tools](docs/tools.md) · [Configuration](docs/configuration.md) · [Profiles](docs/profiles.md)
 * [Layouts, handshakes and keymaps](docs/layouts.md) · [Calibration of a new gamepad](docs/calibration.md)
 * [Architecture](docs/architecture.md) · [Web API](docs/api.md) · [Development, tests and translations](docs/development.md)
 * [Web UI concept](docs/ui-concept.md) · [Changelog](CHANGELOG.md)

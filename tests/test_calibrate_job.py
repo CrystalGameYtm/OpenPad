@@ -153,7 +153,7 @@ class ConflictTests(unittest.TestCase):
 class PriorityTests(unittest.TestCase):
     def test_calibrated_layout_beats_builtin(self):
         from gamepad_remapd.logic.layout import load_layouts
-        from gamepad_remapd.tools.monitor_cli import _find_layout
+        from gamepad_remapd.logic.autolayout import find_layout as _find_layout
         base = Path(__file__).resolve().parent.parent / "src" / "gamepad_remapd" / "layouts"
         lays = load_layouts(base)
         d = json.loads((base / "sony_ds4_usb.json").read_text(encoding="utf-8"))

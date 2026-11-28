@@ -3,7 +3,7 @@ import unittest
 
 from gamepad_remapd.input.base import DeviceInfo
 from gamepad_remapd.logic.layout import load_layouts
-from gamepad_remapd.tools import rumble_test
+from tools import rumble_test
 from pathlib import Path
 
 LAY = Path(__file__).resolve().parent.parent / "src" / "gamepad_remapd" / "layouts"

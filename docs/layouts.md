@@ -18,7 +18,7 @@ Files written by the tools:
 |------|------------|
 | `auto_<vid>_<pid>[_ifN].json` | `autolayout --save`, the "layout from descriptor" action in the UI. Button and axis roles are heuristics; check them with `testpage`. |
 | `calibrated_<vid>_<pid>[_ifN].json` | The calibration wizard (`calibrate --save`, or the wizard on the test page). |
-| `learned_<vid>_<pid>_ifN.json` | `handshake-probe --save`: a stream layout of a known family bound to this device together with the handshake that was found. |
+| `learned_<vid>_<pid>_ifN.json` | `tools/handshake_probe.py --save`: a stream layout of a known family bound to this device together with the handshake that was found. |
 
 ## Which layout is chosen
 
@@ -129,7 +129,7 @@ The template is a list of hex bytes and placeholders: `{strong}` and `{weak}` (o
 
 ## Handshake library
 
-`src/gamepad_remapd/handshakes/library.json` (plus `<config>/handshakes/*.json`) is the list of known wake-up sequences that the tools `handshake-probe`, `calibrate --broad` and the test page try on a device that stays silent. **The daemon itself does not read the library**: it runs the `handshake` written in the chosen layout. `handshake-probe --save` copies the sequence that worked into a `learned_*` layout.
+`src/gamepad_remapd/handshakes/library.json` (plus `<config>/handshakes/*.json`) is the list of known wake-up sequences that the tools `handshake_probe`, `calibrate --broad` and the test page try on a device that stays silent. **The daemon itself does not read the library**: it runs the `handshake` written in the chosen layout. `tools/handshake_probe.py --save` copies the sequence that worked into a `learned_*` layout.
 
 ```json
 {

@@ -1,5 +1,5 @@
 {
-  "_comment": "Reference layout: Sony DualShock 4 over USB, input report 0x01 (64 bytes). Built from the description of the dualshock4_input_report_usb structure in the hid-sony/hid-playstation driver. Check on your own device before use: `gamepad-remapd sniff /dev/hidrawN`. All offsets/bytes are indexes into the read() array, i.e. including the Report ID byte (byte 0).",
+  "_comment": "Reference layout: Sony DualShock 4 over USB, input report 0x01 (64 bytes). Built from the description of the dualshock4_input_report_usb structure in the hid-sony/hid-playstation driver. Check on your own device before use: `python tools/sniff.py /dev/hidrawN`. All offsets/bytes are indexes into the read() array, i.e. including the Report ID byte (byte 0).",
   "name": "Sony DualShock 4 (USB, report 0x01)",
   "match": { "vid": "054c", "pid": ["05c4", "09cc"], "bus": "usb" },
   "report_id": 1,

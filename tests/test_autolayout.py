@@ -335,7 +335,7 @@ class CliTests(unittest.TestCase):
 class MonitorTests(unittest.TestCase):
     def _run(self, script, layouts=None, **kw):
         """Runs monitor in a thread with a fake device; `script(dev)` feeds the reports."""
-        from gamepad_remapd.tools.monitor_cli import run
+        from tools.monitor import run
         import threading
         info, dev, out = ds4_info(), None, io.StringIO()
         dev = FakeDevice(info)
@@ -371,7 +371,7 @@ class MonitorTests(unittest.TestCase):
         """Without a saved layout, monitor takes the auto-layout from the descriptor."""
         info = DeviceInfo(path="/dev/hidraw7", vid=0x054C, pid=0x05C4, interface=0, backend="hidraw",
                           descriptor=DS4_LIKE)
-        from gamepad_remapd.tools.monitor_cli import run
+        from tools.monitor import run
         dev, out = FakeDevice(info), io.StringIO()
         import threading
         th = threading.Thread(target=run, args=(info.path, {}, None, 0),
@@ -385,7 +385,7 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("+ BTN2", out.getvalue())
 
     def test_raw_dump_marks_filtered_reports(self):
-        from gamepad_remapd.tools.monitor_cli import run
+        from tools.monitor import run
         import threading
         info, out = ds4_info(), io.StringIO()
         dev = FakeDevice(info)
@@ -405,7 +405,7 @@ class MonitorTests(unittest.TestCase):
         rc, text, _ = self._run(lambda dev: None, seconds=0.3)
         self.assertEqual(rc, 0)
         self.assertIn("No reports arrived", text)
-        from gamepad_remapd.tools.monitor_cli import run
+        from tools.monitor import run
         info = ds4_info()
         self.assertEqual(run(info.path, {}, None, 0, enumerate_fn=lambda b: [info],
                              open_fn=lambda i, s: FakeDevice(i)), 1)      

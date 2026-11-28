@@ -11,9 +11,9 @@ Stick dead zones and curves are not calibrated; they belong to the [profile](pro
 
 1. `gamepad-remapd list`: is the device (and the right interface) visible?
 2. If a layout exists it is used automatically. If not and `auto_layout` is on, the daemon builds one from the HID descriptor (or from evdev capabilities). `gamepad-remapd autolayout PATH --save` stores it in `<config>/devices/` so you can edit it. Roles of buttons and axes in such a layout are heuristics.
-3. If the interface is silent, try `gamepad-remapd handshake-probe PATH` (add `--broad` to try other vendors' packets from the library). A working sequence can be saved with `--save` as `learned_<vid>_<pid>_ifN.json`.
+3. If the interface is silent, try `python tools/handshake_probe.py PATH` (add `--broad` to try other vendors' packets from the library). A working sequence can be saved with `--save` as `learned_<vid>_<pid>_ifN.json`.
 4. If the device streams reports but there is no layout, run the wizard (below).
-5. Check the result with `gamepad-remapd testpage` (buttons, axes, raw bytes with changed bytes highlighted), or `sniff` to find hidden buttons.
+5. Check the result with `python tools/testpage.py` (buttons, axes, raw bytes with changed bytes highlighted), or `tools/sniff.py` to find hidden buttons.
 
 All the commands and their options are in the [command-line reference](cli.md). Layout files are described in [layouts](layouts.md).
 
@@ -22,7 +22,7 @@ All the commands and their options are in the [command-line reference](cli.md). 
 It only observes reports; nothing is written to the device (the handshake, if one is known, is sent before). It runs in two places:
 
 * the command line: `gamepad-remapd calibrate /dev/hidrawN [--paddles] [--broad] [--save]`;
-* the **test page** (`gamepad-remapd testpage`): a browser version of the same wizard with a "save" step. It needs neither the daemon nor `aiohttp`. evdev devices are not offered there because they already have standard codes.
+* the **test page** (`python tools/testpage.py`): a browser version of the same wizard with a "save" step. It needs neither the daemon nor `aiohttp`. evdev devices are not offered there because they already have standard codes.
 
 ### What it asks
 

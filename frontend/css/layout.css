@@ -1,0 +1,21 @@
+header { @apply flex flex-wrap items-center gap-[12px] px-[16px] py-[10px] bg-surface; border-bottom: 1px solid var(--line); }
+.grow { @apply flex items-center gap-[8px] min-w-0 text-muted; flex: 1 1 260px; }
+.grow select { @apply flex-1 min-w-0; }
+
+main { @apply grid gap-[16px] p-[16px]; grid-template-columns: minmax(0, 780px) minmax(320px, 1fr); }
+main > * { @apply min-w-0; }
+@media (min-width: 1001px) { .live { @apply sticky top-[12px] self-start; } }
+@media (max-width: 1000px) { main { grid-template-columns: minmax(0, 1fr); } }
+.live, aside { @apply bg-surface rounded-[10px] p-[12px]; border: 1px solid var(--line); }
+canvas { @apply block w-full max-w-[760px] h-auto; aspect-ratio: 760 / 440; }
+
+nav[role=tablist] { @apply flex flex-wrap gap-[2px] mb-[12px]; border-bottom: 1px solid var(--line); }
+nav button { @apply whitespace-nowrap flex-none bg-transparent text-muted px-[10px] py-[8px] cursor-pointer; font: inherit; border: 0; border-bottom: 2px solid transparent; }
+nav button[aria-selected=true] { @apply text-fg; border-bottom-color: var(--accent); }
+
+/* the profile is always at hand */
+.profbar { @apply flex flex-wrap items-center gap-[8px] mt-[-4px] mb-[12px] px-[10px] py-[8px] bg-canvas rounded-[8px] sticky top-0 z-[2]; border: 1px solid var(--line); }
+.profbar select { @apply min-w-0; flex: 1 1 140px; }
+.seg { @apply inline-flex mb-[12px] rounded-[8px] overflow-hidden; border: 1px solid var(--line); }
+.seg button { @apply rounded-none bg-transparent px-[14px] py-[6px]; border: 0; }
+.seg button[aria-selected=true] { @apply bg-accent text-accent-ink; }

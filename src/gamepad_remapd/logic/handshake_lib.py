@@ -214,6 +214,6 @@ def bind_layout(cand: Candidate, info, base: DeviceLayout) -> dict:
         d["match"]["interface"] = info.interface
     d["handshake"] = [dict(s) for s in cand.steps_json]
     d["_learned"] = {"candidate": cand.id, "from_layout": base.id, "source": cand.source,
-                     "note": tr('The stream layout was taken from a known model of the same family: check the buttons (gamepad-remapd testpage).')}
+                     "note": tr('The stream layout was taken from a known model of the same family: check the buttons (in the Web UI, on the picture of the gamepad).')}
     DeviceLayout.from_dict(d, learned_layout_id(info))           # LayoutError if it does not load
     return d

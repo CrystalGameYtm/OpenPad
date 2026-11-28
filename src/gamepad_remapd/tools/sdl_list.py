@@ -12,7 +12,7 @@ import sys
 import time
 from typing import Callable, Optional, TextIO
 
-from .sdl_rumble import SDL_INIT_GAMEPAD, SDL_INIT_JOYSTICK, load_sdl
+from .sdl import SDL_INIT_GAMEPAD, SDL_INIT_JOYSTICK, load_sdl
 from ..i18n import tr
 
 

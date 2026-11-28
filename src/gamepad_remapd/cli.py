@@ -120,20 +120,6 @@ def cmd_list(args) -> int:
     return 0
 
 
-def cmd_sniff(args) -> int:
-    from .daemon import load_layouts_safe
-    from .tools.sniff_cli import run
-    cfg = _cfg(args)
-    layout = None
-    if args.layout:
-        layout = load_layouts_safe(cfg.layout_dirs()).get(args.layout)
-        if layout is None:
-            print(tr('layout {0!r} not found', args.layout), file=sys.stderr)
-            return 1
-    learn = [x.strip() for x in (args.learn or "").split(",") if x.strip()]
-    return run(args.path, layout, args.seconds, learn, args.numbered, cfg.backend)
-
-
 def _read_descriptor_file(path: str) -> bytes:
     """Binary descriptor (cat .../report_descriptor > f) or a text hex dump ("05 01 09 05 ...")."""
     from .util import parse_hex
@@ -196,25 +182,6 @@ def cmd_autolayout(args) -> int:
     return 0
 
 
-def cmd_monitor(args) -> int:
-    from .daemon import load_layouts_safe
-    from .tools.monitor_cli import run
-    cfg = _cfg(args)
-    layouts = load_layouts_safe(cfg.layout_dirs())
-    if args.layout and args.layout not in layouts:
-        print(tr('layout {0!r} not found (available: {1})', args.layout, ', '.join(sorted(layouts)) or '—'), file=sys.stderr)
-        return 1
-    return run(args.path, layouts, args.layout, args.seconds, cfg.backend, args.raw)
-
-
-def cmd_rumble_test(args) -> int:
-    from .daemon import load_layouts_safe
-    from .tools.rumble_test import run
-    cfg = _cfg(args)
-    return run(args.path, load_layouts_safe(cfg.layout_dirs()), cfg.backend, args.template, args.pad_to,
-               args.sweep, args.hold, args.crc32_at)
-
-
 def cmd_keyboards(args) -> int:
     """Shows keyboards that can be used as a gamepad and whether they are selected in daemon.json."""
     from .input.keyboard_linux import enumerate_keyboards, _matches
@@ -236,11 +203,6 @@ def cmd_keyboards(args) -> int:
     return 0
 
 
-def cmd_sdl_rumble(args) -> int:
-    from .tools import sdl_rumble
-    return sdl_rumble.run_traced() if args.trace else sdl_rumble.run()
-
-
 def cmd_hidhide(args) -> int:
     from .input import enumerate_devices
     from .tools.hidhide import run
@@ -251,39 +213,6 @@ def cmd_hidhide(args) -> int:
     vid, pid = int(vid_s, 16), int(pid_s, 16)
     paths = [i.path for i in enumerate_devices(_cfg(args).backend) if (i.vid, i.pid) == (vid, pid)]
     return run(vid, pid, paths, execute=args.run)
-
-
-def cmd_testpage(args) -> int:
-    from .daemon import load_layouts_safe
-    from .tools.testpage import run
-    cfg = _cfg(args)
-    layouts = load_layouts_safe(cfg.layout_dirs())
-    if args.layout and args.layout not in layouts:
-        print(tr('layout {0!r} not found (available: {1})', args.layout, ', '.join(sorted(layouts)) or '—'), file=sys.stderr)
-        return 1
-    from .logic.handshake_lib import BUILTIN_LIBRARY, HandshakeLibError, load_library
-    try:
-        library = load_library(BUILTIN_LIBRARY, cfg.config_dir / "handshakes")
-    except HandshakeLibError as e:
-        print(tr('handshake library: {0}', e), file=sys.stderr)
-        return 1
-    return run(args.path, layouts, args.layout, cfg.backend, args.port, not args.no_browser,
-               save_dir=cfg.devices_dir, library=library)
-
-
-def cmd_handshake_probe(args) -> int:
-    from .daemon import load_layouts_safe
-    from .logic.handshake_lib import BUILTIN_LIBRARY, HandshakeLibError, load_library
-    from .tools.handshake_probe import run_cli
-    cfg = _cfg(args)
-    try:
-        library = load_library(BUILTIN_LIBRARY, cfg.config_dir / "handshakes")
-    except HandshakeLibError as e:
-        print(tr('handshake library: {0}', e), file=sys.stderr)
-        return 1
-    return run_cli(args.path, load_layouts_safe(cfg.layout_dirs()), cfg.devices_dir, backend=cfg.backend,
-                   broad=args.broad, use_user=not args.no_user, save=args.save, auto_s=args.auto_seconds,
-                   user_s=args.user_seconds, library=library)
 
 
 def cmd_calibrate(args) -> int:
@@ -468,15 +397,6 @@ def cmd_check(args) -> int:
     return 0
 
 
-def cmd_bench(args) -> int:
-    from .tools.bench import run
-    st = run(args.reports, args.profile, args.layout)
-    print(json.dumps(st, indent=2, ensure_ascii=False))
-    ok = st.get("p999_us", 0) < 1500
-    print(tr('\nbudget 1500 µs (p99.9): ') + (tr('MET') if ok else tr('EXCEEDED')), file=sys.stderr)
-    return 0 if ok else 3
-
-
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="gamepad-remapd", description=__doc__)
     p.add_argument("--version", action="version", version=__version__)
@@ -498,13 +418,6 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("link", help=tr('print the sign-in link of the Web UI')).set_defaults(fn=cmd_link)
     sub.add_parser("list", help=tr('show HID devices and the matched layouts')).set_defaults(fn=cmd_list)
 
-    sn = sub.add_parser("sniff", help=tr('hex inspector of hidden buttons'))
-    sn.add_argument("path", nargs="?", help="/dev/hidrawN")
-    sn.add_argument("--layout", help=tr('layout id (for the handshake and report_id)'))
-    sn.add_argument("--learn", help=tr('button names separated by commas: M1,M2,M3,M4'))
-    sn.add_argument("--seconds", type=float, default=0, help=tr('0 = until Ctrl-C'))
-    sn.add_argument("--numbered", action="store_true", help=tr('the first byte of the report is the Report ID'))
-    sn.set_defaults(fn=cmd_sniff)
 
     a = sub.add_parser("autolayout", help=tr('layout from the device HID descriptor (auto-mapping)'))
     a.add_argument("path", nargs="?", help="/dev/hidrawN")
@@ -515,49 +428,18 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--save", action="store_true", help=tr('save into the devices/ directory as a regular layout'))
     a.set_defaults(fn=cmd_autolayout)
 
-    mo = sub.add_parser("monitor", help=tr('live monitor: which buttons/axes are recognized by the layout'))
-    mo.add_argument("path", help="/dev/hidrawN")
-    mo.add_argument("--layout", help=tr('layout id (default: matched by VID/PID, then auto)'))
-    mo.add_argument("--seconds", type=float, default=0, help=tr('0 = until Ctrl-C'))
-    mo.add_argument("--raw", action="store_true", help=tr('print every raw report as hex (handshake diagnostics)'))
-    mo.set_defaults(fn=cmd_monitor)
 
-    rt = sub.add_parser("rumble-test", help=tr('check rumble manually (the layout template, your own, or a command sweep)'))
-    rt.add_argument("path", help="/dev/hidrawN")
-    rt.add_argument("--template", help=tr('e.g. "05 0f {strong} {weak}"'))
-    rt.add_argument("--pad-to", type=int, default=0, help=tr('pad the report with zeros to N bytes'))
-    rt.add_argument("--sweep", help=tr('ID:FROM-TO — sweep the second byte, e.g. 0x05:0x00-0x20'))
-    rt.add_argument("--crc32-at", type=int, default=0, help=tr('DS4 over Bluetooth: put the CRC-32 (seed A2) into bytes N..N+3, e.g. 74'))
-    rt.add_argument("--hold", type=float, default=1.0, help=tr('seconds per motor'))
-    rt.set_defaults(fn=cmd_rumble_test)
 
     sub.add_parser("keyboards", help=tr('keyboards that can be used as a gamepad (see the keyboard section of daemon.json)')
                    ).set_defaults(fn=cmd_keyboards)
 
-    sr = sub.add_parser("sdl-rumble", help=tr('rumble through SDL3 (reference); --trace shows what SDL writes to hidraw'))
-    sr.add_argument("--trace", action="store_true", help=tr('run under strace and print the hex of the writes'))
-    sr.set_defaults(fn=cmd_sdl_rumble)
 
     hh = sub.add_parser("hidhide", help=tr('Windows: HidHide commands to hide the original gamepad from games'))
     hh.add_argument("--vid-pid", required=True, metavar="VID:PID", help=tr('hex, e.g. 054c:09cc'))
     hh.add_argument("--run", action="store_true", help=tr('run the commands (administrator) instead of only printing them'))
     hh.set_defaults(fn=cmd_hidhide)
 
-    tp = sub.add_parser("testpage", help=tr('a web page for checking buttons and axes in the browser (without the daemon)'))
-    tp.add_argument("path", nargs="?", help=tr('/dev/hidrawN (can be chosen on the page)'))
-    tp.add_argument("--layout", help=tr('layout id (default: by VID/PID, then auto)'))
-    tp.add_argument("--port", type=int, default=8766)
-    tp.add_argument("--no-browser", action="store_true", help=tr('do not open the browser automatically'))
-    tp.set_defaults(fn=cmd_testpage)
 
-    hp = sub.add_parser("handshake-probe", help=tr('automatic handshake search for a silent interface (library of known ones)'))
-    hp.add_argument("path", help=tr('/dev/hidrawN (the vendor interface of a silent receiver)'))
-    hp.add_argument("--broad", action="store_true", help=tr('broad search: also try other vendors’ handshakes'))
-    hp.add_argument("--no-user", action="store_true", help=tr('the autonomous phase only (without asking to press buttons)'))
-    hp.add_argument("--save", action="store_true", help=tr('save the result as devices/learned_VID_PID_ifN.json'))
-    hp.add_argument("--auto-seconds", type=float, default=1.2)
-    hp.add_argument("--user-seconds", type=float, default=2.5)
-    hp.set_defaults(fn=cmd_handshake_probe)
 
     ca = sub.add_parser("calibrate", help=tr('calibration wizard: learn the buttons and axes of any hidraw gamepad'))
     ca.add_argument("path", help="/dev/hidrawN")
@@ -604,11 +486,6 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--layout")
     c.set_defaults(fn=cmd_check)
 
-    b = sub.add_parser("bench", help=tr('measure the software latency of the Pipeline'))
-    b.add_argument("--reports", type=int, default=200_000)
-    b.add_argument("--profile", default="precision_aim")
-    b.add_argument("--layout", default="sony_ds4_usb")
-    b.set_defaults(fn=cmd_bench)
     return p
 
 

@@ -37,7 +37,7 @@ def boost_current_thread(priority: int = 50) -> str:
 
         Linux : SCHED_FIFO (real time). ``os.sched_setscheduler(0, …)`` on Linux applies to
                 the calling THREAD (pid 0 = tid), not the whole process.
-                Needs the RTPRIO rlimit (see packaging/linux/limits.d) or CAP_SYS_NICE.
+                Needs the RTPRIO rlimit (`gamepad-remapd install-system` sets it up) or CAP_SYS_NICE.
         Windows: THREAD_PRIORITY_HIGHEST + a 1 ms timer (timeBeginPeriod).
         Returns a description of the applied mode (for logs/UI).
     """
@@ -56,7 +56,7 @@ def boost_current_thread(priority: int = 50) -> str:
         os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(prio))
         return f"SCHED_FIFO:{prio}"
     except PermissionError:
-        log.info(tr("SCHED_FIFO is unavailable (no permission). Add '@input - rtprio 95' to /etc/security/limits.d (see packaging/linux/limits.d) and log in again."))
+        log.info(tr("SCHED_FIFO is unavailable (no permission). Add '@input - rtprio 95' to /etc/security/limits.d (`gamepad-remapd install-system` sets it up) and log in again."))
     except (AttributeError, OSError) as e:
         log.info(tr('SCHED_FIFO not applied: %s'), e)
     try:

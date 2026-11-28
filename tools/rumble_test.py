@@ -1,8 +1,8 @@
 """Manual rumble check without the daemon or a game.
 
-    gamepad-remapd rumble-test /dev/hidraw8
-    gamepad-remapd rumble-test /dev/hidraw8 --template "05 0f {strong} {weak}"
-    gamepad-remapd rumble-test /dev/hidraw8 --sweep 0x05:0x00-0x20
+    python tools/rumble_test.py /dev/hidraw8
+    python tools/rumble_test.py /dev/hidraw8 --template "05 0f {strong} {weak}"
+    python tools/rumble_test.py /dev/hidraw8 --sweep 0x05:0x00-0x20
 
 Takes the handshake and the rumble template from the layout (like the daemon), spins the strong motor for 1 s, then the weak one for 1 s,
 then stops. `--template` overrides the template (placeholders {strong} {weak} — u8, {strong16}/{weak16} — u16 LE);
@@ -15,10 +15,11 @@ import sys
 import time
 from typing import Callable, Dict, Optional, TextIO
 
-from ..input import enumerate_devices, open_device, run_handshake
-from ..logic.layout import DeviceLayout, RumbleSpec, _parse_rumble
-from .monitor_cli import _find_layout
-from ..i18n import tr
+from gamepad_remapd.input import enumerate_devices, open_device, run_handshake
+from gamepad_remapd.logic.layout import DeviceLayout, RumbleSpec, _parse_rumble
+from gamepad_remapd.logic.autolayout import find_layout as _find_layout
+from gamepad_remapd.i18n import tr
+from tools import _common as common
 
 
 def _spec(template: str, pad_to: int, crc32_at: int = 0) -> RumbleSpec:
@@ -83,3 +84,26 @@ def run(path: str, layouts: Dict[str, DeviceLayout], backend: str = "auto", temp
     finally:
         dev.close()
     return 0
+
+
+def main(argv=None) -> int:
+    def build():
+        rt = common.parser(tr('check rumble manually (the layout template, your own, or a command sweep)'))
+        rt.add_argument("path", help="/dev/hidrawN")
+        rt.add_argument("--template", help=tr('e.g. "05 0f {strong} {weak}"'))
+        rt.add_argument("--pad-to", type=int, default=0, help=tr('pad the report with zeros to N bytes'))
+        rt.add_argument("--sweep", help=tr('ID:FROM-TO — sweep the second byte, e.g. 0x05:0x00-0x20'))
+        rt.add_argument("--crc32-at", type=int, default=0, help=tr('DS4 over Bluetooth: put the CRC-32 (seed A2) into bytes N..N+3, e.g. 74'))
+        rt.add_argument("--hold", type=float, default=1.0, help=tr('seconds per motor'))
+        return rt
+    args = common.start(argv, build)
+
+    def go() -> int:
+        cfg = common.config(args)
+        return run(args.path, common.layouts_for(cfg), cfg.backend, args.template, args.pad_to,
+                   args.sweep, args.hold, args.crc32_at)
+    return common.guarded(go)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,57 @@
+/* badges and chips */
+.badge { @apply px-[10px] py-[2px] rounded-full text-[12px]; border: 1px solid var(--line); }
+.badge.ok { @apply text-ok; border-color: var(--ok); }
+.badge.warn { @apply text-warn; border-color: var(--warn); }
+button.badge { @apply bg-transparent cursor-pointer; }
+.badge.bad { @apply text-bad; border-color: var(--bad); }
+button#auto-badge { @apply text-warn; border-color: var(--warn); }
+.chips { @apply flex flex-wrap gap-[4px] mt-[8px]; }
+.chip { @apply px-[6px] py-[2px] rounded-[4px] text-muted cursor-pointer; font: 11px ui-monospace, Consolas, monospace; border: 1px solid var(--line); }
+.chip.on { @apply bg-lit text-accent-ink; border-color: var(--lit); }
+
+/* cards, rows, sliders */
+.card { @apply p-[10px] mb-[12px] rounded-[8px]; border: 1px solid var(--line); }
+.row { @apply items-center my-[4px] gap-[8px]; display: grid; grid-template-columns: 170px 1fr 52px; }
+.row output { @apply text-right text-muted; font: 12px ui-monospace, Consolas, monospace; }
+.row input[type=range] { @apply w-full; accent-color: var(--accent); }
+.inline { @apply flex flex-wrap items-center gap-[8px] my-[6px]; }
+.curve { @apply flex items-center gap-[10px]; }
+.curve canvas { @apply w-[72px] h-[72px] rounded-[4px] flex-none; aspect-ratio: 1; border: 1px solid var(--line); }
+
+/* text helpers */
+.muted { @apply text-muted; }
+.hex { @apply break-all; font: 12px ui-monospace, Consolas, monospace; }
+.hex b { @apply text-warn; }
+.warn { font-weight: 600; color: #b45309; }
+@media (prefers-color-scheme: dark) { .warn { color: #fbbf24; } }
+.bar { @apply h-[8px] my-[6px] bg-pad rounded-[4px] overflow-hidden; }
+.bar > i { @apply block h-full bg-accent; }
+
+/* toast */
+#toast { @apply fixed left-1/2 bottom-[20px] bg-fg text-canvas px-[14px] py-[8px] rounded-[8px] max-w-[90vw]; transform: translateX(-50%); }
+#toast.bad { @apply bg-bad text-white; }
+
+/* device: protocol, operating mode, key-value lists */
+.proto { @apply mt-0 mb-[.5rem] text-[.85rem] text-muted; }
+.proto summary { @apply cursor-pointer; }
+.proto dl { @apply grid mt-[.4rem] mb-0 ml-0; grid-template-columns: max-content 1fr; gap: .15rem .9rem; }
+.proto dt { @apply opacity-75; }
+.proto dd { @apply m-0; }
+.modebox { @apply flex flex-wrap items-center gap-[.75rem] mt-1 mb-2; }
+.modebox label { @apply flex items-center gap-2; }
+.modeopt { @apply flex items-start gap-[.6rem] my-2 cursor-pointer; }
+.modeopt small { @apply block; }
+.kv { @apply grid mt-[.4rem] mb-0 ml-0; grid-template-columns: max-content 1fr; gap: .15rem .9rem; }
+.kv dt { @apply opacity-75; }
+.kv dd { @apply m-0; }
+.gyrorow { @apply grid items-center gap-[.6rem]; grid-template-columns: 3.5rem 1fr 6rem; }
+.gyrorow output { @apply text-right; font-variant-numeric: tabular-nums; }
+
+/* selection: diagram <-> chips <-> table <-> detail card */
+.chip.sel { @apply text-fg; outline: 2px solid var(--accent); outline-offset: 1px; }
+tr[data-n] { @apply cursor-pointer; }
+tr[data-n].sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+button.link { @apply bg-transparent p-0 text-inherit text-left cursor-pointer; font: inherit; border: 0; }
+.detail h3 { font: 600 16px ui-monospace, Consolas, monospace; margin: 0 0 4px; }
+.detail .inline { @apply flex gap-[8px]; }
+.detail .inline input { @apply flex-1 min-w-0; }

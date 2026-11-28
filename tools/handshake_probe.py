@@ -17,6 +17,7 @@ The handshake is saved only after the user confirms (`save_learned`).
 from __future__ import annotations
 
 import json
+import sys
 import logging
 import threading
 import time
@@ -25,11 +26,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, TextIO
 
-from ..input import DeviceGone, open_device, run_handshake
-from ..logic.handshake_lib import (Candidate, bind_layout, candidates_for, layout_match_fraction,
+from gamepad_remapd.input import DeviceGone, open_device, run_handshake
+from gamepad_remapd.logic.handshake_lib import (Candidate, bind_layout, candidates_for, layout_match_fraction,
                                    learned_layout_id, load_library)
-from ..logic.layout import DeviceLayout
-from ..i18n import tr
+from gamepad_remapd.logic.layout import DeviceLayout
+from gamepad_remapd.i18n import tr
+from tools import _common as common
 
 log = logging.getLogger(__name__)
 
@@ -195,7 +197,7 @@ class HandshakeProbe:
 def save_learned(res: ProbeResult, info, layouts: Dict[str, DeviceLayout], devices_dir: Path,
                  library: Optional[List[Candidate]] = None) -> Path:
     """Saves the found handshake + the stream layout as a regular devices/learned_VID_PID[_ifN].json."""
-    from ..store import _atomic_write
+    from gamepad_remapd.store import _atomic_write
     if not res.ok or not res.candidate:
         raise ValueError(tr('nothing to save: no handshake was found'))
     if res.mode == "no-handshake":
@@ -216,7 +218,7 @@ def run_cli(path: str, layouts: Dict[str, DeviceLayout], devices_dir: Path, *, b
             user_s: float = 2.5, enumerate_fn=None, open_fn=open_device, out: Optional[TextIO] = None,
             library: Optional[List[Candidate]] = None, grace_s: float = 2.0) -> int:
     import sys
-    from ..input import enumerate_devices
+    from gamepad_remapd.input import enumerate_devices
     out = out or sys.stdout
     info = next((i for i in (enumerate_fn or enumerate_devices)(backend) if i.path == path), None)
     if info is None:
@@ -248,3 +250,30 @@ def run_cli(path: str, layouts: Dict[str, DeviceLayout], devices_dir: Path, *, b
             print(tr('not saved: {0}', e), file=sys.stderr)
             return 1
     return 0 if res.ok else (1 if res.error else 2)
+
+
+def main(argv=None) -> int:
+    def build():
+        hp = common.parser(tr('automatic handshake search for a silent interface (library of known ones)'))
+        hp.add_argument("path", help=tr('/dev/hidrawN (the vendor interface of a silent receiver)'))
+        hp.add_argument("--broad", action="store_true", help=tr('broad search: also try other vendors’ handshakes'))
+        hp.add_argument("--no-user", action="store_true", help=tr('the autonomous phase only (without asking to press buttons)'))
+        hp.add_argument("--save", action="store_true", help=tr('save the result as devices/learned_VID_PID_ifN.json'))
+        hp.add_argument("--auto-seconds", type=float, default=1.2)
+        hp.add_argument("--user-seconds", type=float, default=2.5)
+        return hp
+    args = common.start(argv, build)
+
+    def go() -> int:
+        cfg = common.config(args)
+        library = common.handshake_library(cfg)
+        if library is None:
+            return 1
+        return run_cli(args.path, common.layouts_for(cfg), cfg.devices_dir, backend=cfg.backend,
+                       broad=args.broad, use_user=not args.no_user, save=args.save, auto_s=args.auto_seconds,
+                       user_s=args.user_seconds, library=library)
+    return common.guarded(go)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

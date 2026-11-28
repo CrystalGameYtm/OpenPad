@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 from gamepad_remapd.logic.layout import DeviceLayout
-from gamepad_remapd.tools.testpage import TestPage, make_server
+from tools.testpage import TestPage, make_server
 
 from .fakes import FakeDevice
 from .test_autolayout import v1_report

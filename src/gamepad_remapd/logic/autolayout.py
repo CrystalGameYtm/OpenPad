@@ -236,7 +236,7 @@ def build_layout_dict(desc: "bytes | ParsedDescriptor", vid: int, pid: int, name
         raise AutoLayoutError(tr('too few elements for a gamepad ({0} axes, {1} buttons)', len(fld), len(btn_defs)))
 
     if vendor:
-        notes.append(tr('The report has vendor fields (gyroscope, counters, hidden buttons M1–M4/C/Z?) — the descriptor does not explain their meaning. To find them: `gamepad-remapd sniff --learn M1,M2`.'))
+        notes.append(tr('The report has vendor fields (gyroscope, counters, hidden buttons M1–M4/C/Z?) — the descriptor does not explain their meaning. To find them: `python tools/sniff.py --learn M1,M2` (from a clone of the repository).'))
         notes += _vendor_blocks(vendor, base_bit)
     if parsed.output_bits:
         notes.append(tr('The descriptor does not describe the rumble format — add a "rumble" section to the layout.'))
@@ -300,3 +300,11 @@ def try_layout(info) -> Optional[DeviceLayout]:
         log.debug(tr('%04x:%04x iface=%s: auto-layout is not possible: %s'), info.vid, info.pid,
                   info.interface, e)
         return None
+
+
+def find_layout(info, layouts: Dict[str, DeviceLayout]) -> Optional[DeviceLayout]:
+    if info.backend in ("evdev", "xusb"):
+        return try_layout(info)                  # evdev: synthetic report, the saved hidraw layouts do not fit
+    cands = [l for l in layouts.values() if l.matches(info.vid, info.pid, info.interface, info.bus)]
+    cands.sort(key=lambda l: (l.interface is None, -l.priority))       
+    return cands[0] if cands else try_layout(info)

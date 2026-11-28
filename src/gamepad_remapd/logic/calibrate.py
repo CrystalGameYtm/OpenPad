@@ -700,7 +700,7 @@ class Calibrator:
         if trig:
             d["triggers"] = trig
         d["_learned"] = {"method": "calibration", "notes": list(self.warnings),
-                         "note": tr('The layout was built by the calibration wizard: check the buttons (gamepad-remapd testpage).')}
+                         "note": tr('The layout was built by the calibration wizard: check the buttons (in the Web UI, on the picture of the gamepad).')}
         return d
 
     def layout(self, layout_id: Optional[str] = None) -> DeviceLayout:

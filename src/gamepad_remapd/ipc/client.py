@@ -17,6 +17,10 @@ from ..i18n import tr
 log = logging.getLogger(__name__)
 
 
+# commands that wait for the user (a polkit password dialog)
+LONG_TIMEOUTS = {"setup_hide": 200.0}
+
+
 class ControlError(Exception):
     def __init__(self, message: str, code: str = "internal"):
         super().__init__(message)
@@ -144,4 +148,4 @@ class ControlClient:
     async def call(self, cmd: str, **params: Any) -> Any:
         if not self.connected.is_set():
             raise ControlUnavailable()
-        return await self._call(cmd, params)
+        return await self._call(cmd, params, LONG_TIMEOUTS.get(cmd, 10.0))

@@ -10,7 +10,7 @@ Last check — November 2026. "Verified" means it was run on a real device, not 
 | Gamepro GPS13B (DS4 protocol, `054c:09cc`), USB and Bluetooth | calibration, button/stick/trigger input, output to games; rumble over Bluetooth (report `0x11` + CRC-32, byte 1 = `0xC4`, checked against an SDL3 trace) |
 | Flydigi Direwolf 3 (2.4 GHz, DInput, `04b4:2412`) | handshake, input, calibration, M1/M2, output to games (XInput emulation: ScarletNX, CTR Turbocharged); hiding of the original (`serve --privileged`: 6 nodes closed, SDL does not hang); gyro in Pro Controller mode |
 
-Software processing latency (p99): ~65 µs; the 1.5 ms budget (p99.9) is met (`gamepad-remapd bench`).
+Software processing latency (p99): ~65 µs; the 1.5 ms budget (p99.9) is met (`python tools/bench.py`).
 
 ## Known limitations
 

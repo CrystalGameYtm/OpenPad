@@ -13,8 +13,8 @@ from gamepad_remapd.input.base import DeviceInfo
 from gamepad_remapd.logic.handshake_lib import (BUILTIN_LIBRARY, Expect, HandshakeLibError, bind_layout,
                                                 candidates_for, load_library)
 from gamepad_remapd.logic.layout import DeviceLayout
-from gamepad_remapd.tools import handshake_probe as hp
-from gamepad_remapd.tools.testpage import TestPage
+from tools import handshake_probe as hp
+from tools.testpage import TestPage
 
 from .fakes import FakeDevice
 from .test_autolayout import v1_report

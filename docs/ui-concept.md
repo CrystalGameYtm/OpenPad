@@ -11,7 +11,7 @@ names, macros) are not requirements.
 | Clickable gamepad diagram (SVG) with callouts on the "Buttons" tab | Pick a button on the picture instead of a list | Button names and positions per layout; a default Xbox-like diagram; the list stays as a fallback for buttons that are not on the diagram |
 | Detail panel for the selected button next to the list | "Overview on the left, editing on the right" | Reuse the existing target editor (button / key / mouse / trigger / stages) |
 | Curve preview next to sliders (dead zone, trigger sensitivity) | See the effect of the change | Sample `logic/curves.py` and draw it on a canvas/SVG |
-| "Unsaved changes" indicator + Save button | Clearer than the current profile bar | Dirty-state tracking of the edited profile in `app.js` |
+| "Unsaved changes" indicator + Save button | Clearer than the current profile bar | Dirty-state tracking of the edited profile (`web/static/js/state.js`, `data.js`) |
 | "Auto-detected" badge next to the device name | Shows that the layout was found automatically | Layout origin from the daemon (`_auto` / library / user) |
 
 ## What we do not take (for now)
@@ -22,7 +22,7 @@ names, macros) are not requirements.
 
 ## Constraints
 
-* Plain static files, no build step (as now): inline SVG + the existing `app.js`.
+* Plain static files, no build step (as now): inline SVG + the existing modules in `web/static/js/`.
 * All texts go through the client i18n (`web/static/locales/*.json`), no hard-coded strings.
 * Works at phone width; on a narrow screen the diagram collapses above the list.
 * Button labels come from the layout of the device, so DS4 / Switch / custom layouts show their own names.

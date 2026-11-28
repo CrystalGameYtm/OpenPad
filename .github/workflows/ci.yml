@@ -17,3 +17,17 @@ jobs:
         run: |
           python -m pip install -e .
           python -W error::ResourceWarning -m unittest discover -s tests -t .
+  css:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the stylesheet (Tailwind CSS)
+        run: |
+          cd frontend
+          npm install --no-audit --no-fund
+          npm run build:css
+      - name: The built file must exist and not be empty
+        run: test -s src/gamepad_remapd/web/static/app.css

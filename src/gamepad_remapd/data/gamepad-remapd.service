@@ -1,13 +1,7 @@
-
-#   mkdir -p ~/.config/systemd/user && cp gamepad-remapd.service ~/.config/systemd/user/
-#   systemctl --user daemon-reload
-#   systemctl --user enable --now gamepad-remapd
+# User service of gamepad-remapd. Installed by `gamepad-remapd install-service` ({exe} is filled in).
+#   systemctl --user status gamepad-remapd
 #   journalctl --user -u gamepad-remapd -f
-
-#
-
-
-# systemd cannot raise the hard limit by itself, so LimitRTPRIO= is deliberately not set here.
+# systemd cannot raise the hard rtprio limit by itself, so LimitRTPRIO= is deliberately not set here.
 [Unit]
 Description=Gamepad remapper (hidraw -> uinput) + Web UI
 After=graphical-session.target
@@ -15,7 +9,7 @@ After=graphical-session.target
 [Service]
 Type=simple
 
-ExecStart=%h/.local/bin/gamepad-remapd serve
+ExecStart={exe} serve
 Restart=on-failure
 RestartSec=2
 

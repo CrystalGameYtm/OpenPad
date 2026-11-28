@@ -50,9 +50,9 @@ Real device captures used as fixtures live in `tests/data/`. When you add a layo
 ## Adding support for a device
 
 1. `gamepad-remapd list`, then see what the daemon does by itself (`autolayout PATH` shows the layout it would build).
-2. If the interface is silent, find the handshake (`handshake-probe`; for rumble, `sdl-rumble --trace` shows what SDL writes to the device); add a candidate to `handshakes/library.json` and put the winning steps into the layout's `handshake`.
-3. Write the layout in `<config>/devices/` first (it overrides built-ins), check it with `testpage` and `sniff`, then copy it to `src/gamepad_remapd/layouts/`. Format: [layouts](layouts.md). The wizard (`calibrate`) can produce a first version; see [calibration](calibration.md).
-4. For rumble, try a template with `rumble-test` before adding `rumble` to the layout.
+2. If the interface is silent, find the handshake (`tools/handshake_probe.py`; for rumble, `tools/sdl_rumble.py --trace` shows what SDL writes to the device); add a candidate to `handshakes/library.json` and put the winning steps into the layout's `handshake`.
+3. Write the layout in `<config>/devices/` first (it overrides built-ins), check it with `tools/testpage.py` and `tools/sniff.py`, then copy it to `src/gamepad_remapd/layouts/`. Format: [layouts](layouts.md). The wizard (`calibrate`) can produce a first version; see [calibration](calibration.md).
+4. For rumble, try a template with `tools/rumble_test.py` before adding `rumble` to the layout.
 5. Check the whole path in a game or with `sdl-list`: the virtual gamepad should appear and the original should be hidden.
 
 
@@ -70,7 +70,7 @@ The hot path (`logic/pipeline.py`, `logic/layout.py` parser, the compiled profil
 * No I/O, logging, JSON or locks per report; allocate as little as possible.
 * Move work to profile compilation (`compile_profile`) and leave only reads of precomputed tables on the hot path.
 * Hand state to the asyncio thread through atomic reference assignment or reads of plain attributes, and keep UI snapshots throttled (`ui_hz`).
-* Measure with `gamepad-remapd bench` before and after.
+* Measure with `python tools/bench.py` before and after.
 
 Other rules the code relies on:
 
@@ -103,3 +103,41 @@ only the web page). A missing message is shown in English. User overrides go to 
 * "Protocol" tab → "Output protocol" (per model; on Windows only Xbox 360 through ViGEm): **XInput emulation** is recommended (works in
   SDL games and emulators); **native DS4 / DInput** is experimental, because SDL has no mapping for a virtual device and hands a Sony
   VID:PID to its own HIDAPI driver, so most games do not recognize it.
+
+## Diagnostic tools
+
+The scripts in `tools/` (`monitor`, `testpage`, `handshake_probe`, `sniff`, `rumble_test`, `sdl_rumble`, `bench`) are development helpers, not part of the release; see [Diagnostic tools](tools.md). They need the package to be installed (`pip install -e .`).
+
+## Web UI structure
+
+`src/gamepad_remapd/web/static/`: `index.html`, `app.css`, `i18n.js` (a classic script: `I18N` and `tx()`), `locales/*.json`, and the
+application as plain ES modules in `js/` (no bundler, no dependencies; the CSP allows only `'self'` scripts):
+
+| Module | Content |
+|---|---|
+| `main.js` | entry point (loaded as `type="module"` after `i18n.js`) |
+| `dom.js`, `state.js`, `api.js` | `h()` / `$`, the shared state `S` and constants, REST calls / toast / error guard |
+| `data.js` | loading devices and profiles, the debounced profile patch queue, WebSocket events |
+| `header.js`, `tabs.js`, `widgets.js` | header and badges, tab bar and routing, slider / checkbox / curve editor |
+| `tab-*.js` | one module per tab (device, buttons, sticks, triggers, gyro, profiles, diag, system) |
+| `diagram.js` | the live gamepad canvas: drawing, clicks, selection ring |
+
+Modules import each other only for functions that are called later, so the circular imports (`data` ↔ `tabs` ↔ `tab-*`) are safe. Device data is
+never put into `innerHTML`.
+
+## Stylesheet (Tailwind CSS)
+
+`src/gamepad_remapd/web/static/app.css` is **generated** from `frontend/css/*.css` with Tailwind CSS v4 (the sources are split into
+tokens, base, layout, components and responsive files; see the header of `frontend/css/app.css`). The Python package never needs Node:
+only the built file is shipped. The built file is **not** in git (it is in `.gitignore`): the canary / release workflows build it before the wheel, and after a fresh clone you build it once yourself (below) — without it the page opens unstyled.
+
+```sh
+cd frontend
+npm install
+npm run build:css     # run once after cloning; writes ../src/gamepad_remapd/web/static/app.css (minified)
+npm run watch:css     # rebuild on every change while you work on the UI
+```
+
+Tailwind's reset (preflight) is not imported, so the page keeps the browser defaults it was designed with; colors come from the CSS variables in
+`tokens.css` (the canvas diagram reads the same variables) and are available as utilities (`bg-surface`, `text-muted`, `border-line`, `text-ok`, ...)
+for new markup once listed in the `@source inline(...)` line of `frontend/css/app.css` (automatic scanning is off: it turned plain words such as `inline`/`grow` into utilities that overrode component classes). The CSP allows no inline styles, so utilities and component classes are the only way to style (never a `style=""` attribute).

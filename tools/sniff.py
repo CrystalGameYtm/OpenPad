@@ -1,6 +1,6 @@
 """Console hex inspector: finds the bits of "hidden" buttons (M1–M4/C/Z...).
 
-    gamepad-remapd sniff /dev/hidraw3 --layout my_receiver --learn M1,M2,M3,M4
+    python tools/sniff.py /dev/hidraw3 --layout my_receiver --learn M1,M2,M3,M4
 
 Without --learn it only shows live candidates. With --learn it asks in turn to hold
 each button and prints a ready fragment of the "buttons" section for the JSON layout.
@@ -13,10 +13,11 @@ import threading
 import time
 from typing import List, Optional
 
-from ..input import DeviceGone, enumerate_devices, open_device, run_handshake
-from ..logic.layout import DeviceLayout
-from ..logic.sniffer import HexSniffer
-from ..i18n import tr
+from gamepad_remapd.input import DeviceGone, enumerate_devices, open_device, run_handshake
+from gamepad_remapd.logic.layout import DeviceLayout
+from gamepad_remapd.logic.sniffer import HexSniffer
+from gamepad_remapd.i18n import tr
+from tools import _common as common
 
 
 def run(path: Optional[str], layout: Optional[DeviceLayout], seconds: float,
@@ -25,7 +26,7 @@ def run(path: Optional[str], layout: Optional[DeviceLayout], seconds: float,
     if path is None:
         for i in infos:
             print(f"{i.path}  {i.vid:04x}:{i.pid:04x}  iface={i.interface}  {i.name}")
-        print(tr('\nSpecify the device path: gamepad-remapd sniff /dev/hidrawN'), file=sys.stderr)
+        print(tr('\nSpecify the device path: python tools/sniff.py /dev/hidrawN'), file=sys.stderr)
         return 2
     info = next((i for i in infos if i.path == path), None)
     if info is None:
@@ -87,3 +88,30 @@ def run(path: Optional[str], layout: Optional[DeviceLayout], seconds: float,
     print(json.dumps(snippet, indent=2, ensure_ascii=False))
     return 0
 
+
+def main(argv=None) -> int:
+    def build():
+        sn = common.parser(tr('hex inspector of hidden buttons'))
+        sn.add_argument("path", nargs="?", help="/dev/hidrawN")
+        sn.add_argument("--layout", help=tr('layout id (for the handshake and report_id)'))
+        sn.add_argument("--learn", help=tr('button names separated by commas: M1,M2,M3,M4'))
+        sn.add_argument("--seconds", type=float, default=0, help=tr('0 = until Ctrl-C'))
+        sn.add_argument("--numbered", action="store_true", help=tr('the first byte of the report is the Report ID'))
+        return sn
+    args = common.start(argv, build)
+
+    def go() -> int:
+        cfg = common.config(args)
+        layout = None
+        if args.layout:
+            layout = common.layouts_for(cfg).get(args.layout)
+            if layout is None:
+                print(tr('layout {0!r} not found', args.layout), file=sys.stderr)
+                return 1
+        learn = [x.strip() for x in (args.learn or "").split(",") if x.strip()]
+        return run(args.path, layout, args.seconds, learn, args.numbered, cfg.backend)
+    return common.guarded(go)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,7 +1,7 @@
 """Rumble via SDL3 — the reference for "it works" and a way to snoop on exactly what SDL sends to the gamepad.
 
-    gamepad-remapd sdl-rumble              
-    gamepad-remapd sdl-rumble --trace      
+    python tools/sdl_rumble.py
+    python tools/sdl_rumble.py --trace
 
 Needs libSDL3 (Fedora: `sudo dnf install SDL3`) and strace for --trace. Close serve/Citron during the
 check. Changes nothing on the device except running the motors. Deliberately uses the hidraw backend of
@@ -10,7 +10,6 @@ HIDAPI (SDL_HIDAPI_LIBUSB=0) so the writes are visible through strace; watch the
 from __future__ import annotations
 
 import ctypes
-import ctypes.util
 import os
 import re
 import subprocess
@@ -18,22 +17,12 @@ import sys
 import tempfile
 import time
 from typing import Callable, Dict, List, Optional, TextIO, Tuple
-from ..i18n import tr
+from gamepad_remapd.i18n import tr
+from gamepad_remapd.tools.sdl import SDL_INIT_GAMEPAD, SDL_INIT_JOYSTICK, load_sdl
+from tools import _common as common
 
-SDL_INIT_JOYSTICK = 0x200
-SDL_INIT_GAMEPAD = 0x2000
 HINTS = (b"SDL_JOYSTICK_HIDAPI", b"SDL_JOYSTICK_HIDAPI_FLYDIGI", b"SDL_JOYSTICK_HIDAPI_PS4",
          b"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS")
-
-
-def load_sdl():
-    for n in ("libSDL3.so.0", ctypes.util.find_library("SDL3") or ""):
-        if n:
-            try:
-                return ctypes.CDLL(n)
-            except OSError:
-                pass
-    return None
 
 
 def _setup(lib) -> None:
@@ -152,3 +141,16 @@ def run_traced(out: Optional[TextIO] = None) -> int:
     if not writes:
         print(tr('  (no writes at all: SDL did not write to hidraw)'), file=out)
     return rc
+
+
+def main(argv=None) -> int:
+    def build():
+        sr = common.parser(tr('rumble through SDL3 (reference); --trace shows what SDL writes to hidraw'))
+        sr.add_argument("--trace", action="store_true", help=tr('run under strace and print the hex of the writes'))
+        return sr
+    args = common.start(argv, build)
+    return common.guarded(lambda: run_traced() if args.trace else run())
+
+
+if __name__ == "__main__":
+    sys.exit(main())

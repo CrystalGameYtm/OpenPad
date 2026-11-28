@@ -323,10 +323,6 @@ class ConfigTests(unittest.TestCase):
             p.write_text(json.dumps({"_comment": "ok", "web_port": 9000, "backend": "hidraw"}))
             self.assertEqual(load_config(p).web_port, 9000)
 
-    def test_example_config_loads(self):
-        ex = Path(__file__).resolve().parent.parent / "config" / "daemon.example.json"
-        self.assertEqual(load_config(ex).web_host, "127.0.0.1")
-
     def test_token_created_once_with_private_mode(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td) / "t"

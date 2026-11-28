@@ -5,7 +5,7 @@ Useful first steps for almost any problem:
 ```sh
 gamepad-remapd -v list        # what the daemon can see (-v goes before the command)
 gamepad-remapd sdl-list       # what SDL (games, emulators) sees
-gamepad-remapd testpage       # buttons, axes and raw report bytes in the browser, without the daemon
+python tools/testpage.py       # buttons, axes and raw report bytes in the browser, without the daemon
 ```
 
 The log of `serve` (or `journalctl -u gamepad-remapd -f` for the service) says what was chosen: layout, profile, output protocol and whether hiding was applied. All commands are in the [command-line reference](cli.md).
@@ -14,7 +14,7 @@ The log of `serve` (or `journalctl -u gamepad-remapd -f` for the service) says w
 
 **Symptom:** `PermissionError` on `/dev/uinput` or `/dev/hidrawN`; the device is listed but cannot be opened.
 
-1. Run `sudo packaging/linux/install.sh`. It installs the udev rules (`uaccess` for the logged-in desktop user, group `input` for others), loads the `uinput` module, adds you to the `input` group and sets real-time limits. Log out and in afterwards.
+1. Run `gamepad-remapd install-system` (asks for sudo). It installs the udev rules (`uaccess` for the logged-in desktop user, group `input` for others), loads the `uinput` module, adds you to the `input` group and sets real-time limits. Log out and in afterwards.
 2. For a device that is not in the shipped rules, generate rules for it: `gamepad-remapd udev-rules` (options in the [command-line reference](cli.md)), or let `setup-hide --auto` do it together with hiding.
 3. Check access with `getfacl /dev/uinput /dev/hidraw*` and `lsmod | grep uinput`.
 4. Replug the gamepad (or `sudo udevadm trigger`) after changing rules.
@@ -33,11 +33,11 @@ If `serve` restarts itself through `sudo` and mentions a group: that is the old 
   ```
 
 * Log lines with `Errno 110` or `Errno 71` during the handshake: some receivers never answer the outgoing command, yet the device still streams reports and works. The daemon skips the handshake when the device already streams, and a handshake timeout is not fatal.
-* An extra button (M1, ML, a paddle) is not visible: use `sniff` to see whether the bit appears at all; some pads only send these buttons in one mode.
+* An extra button (M1, ML, a paddle) is not visible: use `tools/sniff.py` to see whether the bit appears at all; some pads only send these buttons in one mode.
 
 ## XInput pad stops responding (xpad)
 
-The kernel `xpad` driver sometimes hangs after a replug or receiver glitch; only a reboot or `modprobe -r xpad` helps. Bypass it: set `"xinput_backend": "usb"` in `daemon.json`, install the udev rules (`sudo packaging/linux/install.sh`) and replug the pad. The daemon then talks to the pad over USB itself and gives `xpad` the device back on close (`gamepad-remapd unhide` also does this after a crash). Only the wired Xbox 360 protocol is supported (not the wireless receiver, not Xbox One).
+The kernel `xpad` driver sometimes hangs after a replug or receiver glitch; only a reboot or `modprobe -r xpad` helps. Bypass it: set `"xinput_backend": "usb"` in `daemon.json`, install the udev rules (`gamepad-remapd install-system` (asks for sudo)) and replug the pad. The daemon then talks to the pad over USB itself and gives `xpad` the device back on close (`gamepad-remapd unhide` also does this after a crash). Only the wired Xbox 360 protocol is supported (not the wireless receiver, not Xbox One).
 
 ## A game sees two gamepads, or inputs are doubled
 
@@ -49,7 +49,7 @@ The original device must be hidden from games. SDL finds gamepads by opening `/d
 4. If a crash left nodes closed, run `gamepad-remapd unhide` (or `sudo udevadm trigger --action=change`). The daemon also restores them on its next start.
 5. Per model you can turn hiding off or on with the "hide original" option in the Protocol tab.
 
-On Windows use HidHide (`gamepad-remapd hidhide`, see `packaging/windows/README.md`).
+On Windows use HidHide (`gamepad-remapd hidhide`, see `docs/windows.md`).
 
 ## The game does not recognise the virtual gamepad, or buttons are mixed up
 
@@ -59,7 +59,7 @@ On Windows use HidHide (`gamepad-remapd hidhide`, see `packaging/windows/README.
 
 ## Rumble does not work
 
-* Test the device directly: `gamepad-remapd rumble-test` and the reference `gamepad-remapd sdl-rumble` (see [cli](cli.md)). If SDL cannot rumble it either, the problem is the device or its mode, not this program.
+* Test the device directly: `python tools/rumble_test.py` and the reference `python tools/sdl_rumble.py` (see [tools](tools.md)). If SDL cannot rumble it either, the problem is the device or its mode, not this program.
 * A 2.4 GHz receiver can lose rumble (and more) when plugged into a USB 2.0 hub port: the OUT endpoint never completes (NAK). Move it to a port on the motherboard, preferably USB 3.0, and check again.
 * Flydigi receivers in DInput mode do not accept rumble from the host (the OUT endpoint of the vendor interface is not served). In XInput mode rumble goes through the kernel `xpad` driver.
 * DualShock 4 over Bluetooth needs a CRC-32 in the report; the built-in layout has it. DS4 over USB rumble follows the kernel driver but is not verified on every clone.
@@ -84,12 +84,12 @@ The feature is off by default; with `keyboard.enabled: true` and `keyboard.grab:
 
 ## Real-time priority warnings
 
-The log may say `SCHED_FIFO is unavailable`. This is not fatal: the thread falls back to `nice -5` or normal priority. To get real-time scheduling, install the limits (`packaging/linux/limits.d/99-gamepad-remapd.conf`: `@input - rtprio 95`) and log in again, or give the service `AmbientCapabilities=CAP_SYS_NICE`. Measure the effect with `gamepad-remapd bench`.
+The log may say `SCHED_FIFO is unavailable`. This is not fatal: the thread falls back to `nice -5` or normal priority. To get real-time scheduling, install the limits (`gamepad-remapd install-system` writes `/etc/security/limits.d/99-gamepad-remapd.conf`: `@input - rtprio 95`) and log in again, or give the service `AmbientCapabilities=CAP_SYS_NICE`. Measure the effect with `gamepad-remapd bench`.
 
 ## Windows
 
 * Install the ViGEmBus driver and reboot; without it no virtual gamepad can be created.
-* If `pip install hidapi` fails to build, do not install it: the built-in `winhid` backend is used automatically (set `"backend": "winhid"` to force it). More in `packaging/windows/README.md`.
+* If `pip install hidapi` fails to build, do not install it: the built-in `winhid` backend is used automatically (set `"backend": "winhid"` to force it). More in `docs/windows.md`.
 * The Windows code has not been verified on real hardware yet; send `python -m gamepad_remapd -v list` output with bug reports.
 
 ## Reporting a problem

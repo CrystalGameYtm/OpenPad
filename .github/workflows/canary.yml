@@ -28,6 +28,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build the stylesheet (Tailwind CSS)
+        run: |
+          cd frontend
+          npm install --no-audit --no-fund
+          npm run build:css
       - name: Stamp canary version
         run: |
           base=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)

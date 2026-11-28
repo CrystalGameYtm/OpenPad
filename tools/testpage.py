@@ -1,7 +1,7 @@
 """Test web page: checks the gamepad layout in the browser.
 
-    gamepad-remapd testpage                 
-    gamepad-remapd testpage /dev/hidraw10   
+    python tools/testpage.py                 
+    python tools/testpage.py /dev/hidraw10   
 
 Needs neither the daemon, nor /dev/uinput, nor aiohttp (standard library only):
 it reads raw hidraw reports the same way as `monitor`, and shows in real time which buttons are
@@ -15,6 +15,7 @@ foreign pages in the browser).
 from __future__ import annotations
 
 import json
+import sys
 import logging
 import threading
 import time
@@ -26,17 +27,18 @@ from pathlib import Path
 from typing import Callable, Deque, Dict, List, Optional
 from urllib.parse import urlsplit
 
-from ..input import DeviceGone, drop_shadowed_evdev, enumerate_devices, open_device, run_handshake
-from ..logic.layout import HAT_DEFAULT_TARGETS, DeviceLayout, ReportParser
-from ..logic.autolayout import try_layout  # noqa: F401  (for _find_layout)
-from ..logic.handshake_lib import BUILTIN_LIBRARY, load_library
-from ..logic.hid_descriptor import DescriptorError, parse_report_descriptor
-from . import calibrate_job as calj
-from . import handshake_probe as hsp
-from ..config import ConfigError, DaemonConfig, load_config
-from ..web.locales import list_locales, load_locale
-from .monitor_cli import _find_layout
-from ..i18n import tr
+import gamepad_remapd
+from gamepad_remapd.input import DeviceGone, drop_shadowed_evdev, enumerate_devices, open_device, run_handshake
+from gamepad_remapd.logic.layout import HAT_DEFAULT_TARGETS, DeviceLayout, ReportParser
+from gamepad_remapd.logic.handshake_lib import BUILTIN_LIBRARY, load_library
+from gamepad_remapd.logic.hid_descriptor import DescriptorError, parse_report_descriptor
+from gamepad_remapd.tools import calibrate_job as calj
+from tools import handshake_probe as hsp
+from gamepad_remapd.config import ConfigError, DaemonConfig, load_config
+from gamepad_remapd.web.locales import list_locales, load_locale
+from gamepad_remapd.logic.autolayout import find_layout as _find_layout
+from gamepad_remapd.i18n import tr
+from tools import _common as common
 
 log = logging.getLogger(__name__)
 
@@ -50,11 +52,12 @@ def _ui_config() -> DaemonConfig:
         return DaemonConfig()
 
 
-STATIC = Path(__file__).resolve().parent.parent / "web" / "static"
-PAGE_FILES = {"/": ("testpage.html", "text/html; charset=utf-8"),
-              "/testpage.js": ("testpage.js", "text/javascript; charset=utf-8"),
-              "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8"),
-              "/testpage.css": ("testpage.css", "text/css; charset=utf-8")}
+HERE = Path(__file__).resolve().parent / "testpage_web"           # the page of this tool
+SHARED = Path(gamepad_remapd.__file__).resolve().parent / "web" / "static"     # i18n.js is shared with the Web UI
+PAGE_FILES = {"/": (HERE / "testpage.html", "text/html; charset=utf-8"),
+              "/testpage.js": (HERE / "testpage.js", "text/javascript; charset=utf-8"),
+              "/i18n.js": (SHARED / "i18n.js", "text/javascript; charset=utf-8"),
+              "/testpage.css": (HERE / "testpage.css", "text/css; charset=utf-8")}
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 AUTO_PERIOD_S = 1.0             
@@ -196,7 +199,7 @@ class Probe:
 
 
 def _width(f) -> int:
-    from ..logic.layout import _NUMERIC_FMT
+    from gamepad_remapd.logic.layout import _NUMERIC_FMT
     return _NUMERIC_FMT[f.fmt][0] if f.fmt is not None else (f.bit_offset + f.bits + 7) // 8
 
 
@@ -533,7 +536,7 @@ def _make_handler(tp: TestPage, allowed_hosts: set):
             if path in PAGE_FILES:
                 fname, ctype = PAGE_FILES[path]
                 try:
-                    body = (STATIC / fname).read_bytes()
+                    body = fname.read_bytes()
                 except OSError:
                     return self._json({"error": tr('page file not found')}, HTTPStatus.NOT_FOUND)
                 self._headers(ctype, len(body))
@@ -700,3 +703,31 @@ def run(path: Optional[str], layouts: Dict[str, DeviceLayout], layout_id: Option
         tp.shutdown()
         srv.server_close()
     return 0
+
+
+def main(argv=None) -> int:
+    def build():
+        tp = common.parser(tr('a web page for checking buttons and axes in the browser (without the daemon)'))
+        tp.add_argument("path", nargs="?", help=tr('/dev/hidrawN (can be chosen on the page)'))
+        tp.add_argument("--layout", help=tr('layout id (default: by VID/PID, then auto)'))
+        tp.add_argument("--port", type=int, default=8766)
+        tp.add_argument("--no-browser", action="store_true", help=tr('do not open the browser automatically'))
+        return tp
+    args = common.start(argv, build)
+
+    def go() -> int:
+        cfg = common.config(args)
+        layouts = common.layouts_for(cfg)
+        if args.layout and args.layout not in layouts:
+            print(tr('layout {0!r} not found (available: {1})', args.layout, ', '.join(sorted(layouts)) or '—'), file=sys.stderr)
+            return 1
+        library = common.handshake_library(cfg)
+        if library is None:
+            return 1
+        return run(args.path, layouts, args.layout, cfg.backend, args.port, not args.no_browser,
+                   save_dir=cfg.devices_dir, library=library)
+    return common.guarded(go)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

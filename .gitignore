@@ -10,3 +10,5 @@ venv/
 
 control.token
 .config/
+node_modules/
+src/gamepad_remapd/web/static/app.css

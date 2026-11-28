@@ -21,7 +21,7 @@
 
 * `gamepad-remapd serve` / `daemon` starts the daemon; `serve` also spawns the **Web process** (`multiprocessing`, spawn mode, so it inherits nothing from the daemon). A crash or restart of the Web process does not affect remapping, and the daemon runs without it (and without `aiohttp` installed).
 * In the daemon, one **reader thread per open device** does the hot path. The **asyncio thread** does everything else and never touches a report on the hot path. The only thing the asyncio thread does to a running pipeline is an atomic reference assignment (`pipeline.cp = new_compiled_profile`).
-* The Web process (and any script) talks to the daemon through the control channel; see [API](api.md). The diagnostic CLI commands (`list`, `monitor`, `sniff`, `calibrate`, …) do not use it: they open devices directly, so they work without the daemon (and may share a device with it).
+* The Web process (and any script) talks to the daemon through the control channel; see [API](api.md). The diagnostic commands (`list`, `calibrate`, and the scripts in `tools/`: `monitor`, `sniff`, …) do not use it: they open devices directly, so they work without the daemon (and may share a device with it).
 
 ## Package map (`src/gamepad_remapd/`)
 
@@ -44,7 +44,8 @@
 | `output/` | Virtual devices: `uinput_linux` (Xbox 360, DualShock 4, generic DInput), `uinput_keyboard` (keys and mouse), `vigem_windows` (Xbox 360 through ViGEm), `sendinput_windows`, `dry`, `null`. |
 | `ipc/` | Control channel: `protocol` (framing, endpoints), `server` (commands), `client`. |
 | `web/` | `app.py` (REST, WebSocket), `security.py` (Host/Origin checks), `locales.py`, `static/` (single-page UI, test page, `locales/*.json`). |
-| `tools/` | Implementations of the diagnostic commands (`monitor`, `testpage`, `calibrate`, `handshake-probe`, `setup-hide`, `udev`, `sdl_list`, `sdl_rumble`, `rumble_test`, `bench`, `hidhide`). |
+| `src/gamepad_remapd/tools/` | Implementations of the program's own commands (`calibrate`, `setup-hide`, `install-system`, `udev-rules`, `sdl-list`, `hidhide`). |
+| `tools/` (repository root, not installed) | Diagnostic scripts: `monitor`, `testpage`, `handshake_probe`, `sniff`, `rumble_test`, `sdl_rumble`, `bench` — see [tools](tools.md). |
 | `layouts/`, `profiles/`, `keymaps/`, `handshakes/`, `messages/` | Built-in data files. |
 
 ## Life of a device

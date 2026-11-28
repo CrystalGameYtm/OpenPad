@@ -284,5 +284,12 @@
  "btn.not_on_device": "{name} is not an input of this device",
  "prof.unsaved": "Unsaved changes",
  "hdr.auto": "auto-detected layout",
- "hdr.auto_hint": "The layout was composed automatically from the device descriptor, so button roles are guesses. Open the Device tab to check it or save it as a layout."
+ "hdr.auto_hint": "The layout was composed automatically from the device descriptor, so button roles are guesses. Open the Device tab to check it or save it as a layout.",
+ "hide.setup_btn": "Set up hiding",
+ "hide.setup_help": "Asks for your password in a system dialog; then the daemon restarts as a service with the needed permission.",
+ "hide.asking": "Waiting for the password dialog of your desktop…",
+ "hide.failed": "Setup failed:",
+ "hide.done": "Hiding is set up. The daemon restarts as a service; the page reloads in a few seconds.",
+ "hide.removed": "The hiding setup was removed. Start the daemon again (for example: gamepad-remapd serve).",
+ "hide.remove_btn": "Remove hiding setup"
 }

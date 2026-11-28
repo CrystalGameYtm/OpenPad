@@ -353,6 +353,13 @@ async def system_unhide(request):
     return web.json_response(await _rpc(request)("unhide"))
 
 
+@routes.post("/api/system/setup-hide")
+async def system_setup_hide(request):
+    b = await _body(request)
+    return web.json_response(await _rpc(request)("setup_hide", vid=b.get("vid"), pid=b.get("pid"),
+                                                 uninstall=bool(b.get("uninstall"))))
+
+
 @routes.post("/api/system/udev-rules")
 async def system_udev(request):
     b = (await _body(request)) if request.can_read_body else {}

@@ -22,12 +22,14 @@ Without a command the program prints the help and exits. Command output and `--h
 | Group | Commands |
 |-------|----------|
 | Run | `serve`, `daemon`, `web`, `link` |
-| Inspect | `list`, `monitor`, `keyboards`, `testpage`, `sdl-list` |
-| Bring up a new device | `autolayout`, `calibrate`, `handshake-probe`, `sniff`, `rumble-test`, `sdl-rumble` |
+| Inspect | `list`, `keyboards`, `sdl-list` |
+| Bring up a new device | `autolayout`, `calibrate` |
 | Hide the original gamepad | `setup-hide`, `udev-rules`, `unhide`, `hidhide` (Windows) |
-| Check and measure | `check`, `bench` |
+| Check | `check` |
 
 Device paths are `/dev/hidrawN` (Linux). Find them with `gamepad-remapd list`.
+
+The diagnostic tools (`monitor`, `testpage`, `handshake_probe`, `sniff`, `rumble_test`, `sdl_rumble`, `bench`) are not commands of the installed program: they are scripts in the `tools/` folder of the repository, see [Diagnostic tools](tools.md).
 
 ## Run
 
@@ -71,28 +73,8 @@ Web UI only; connects to an already running daemon.
 ### `list`
 Shows the HID devices and the layout matched to each. No options.
 
-### `monitor PATH`
-Live monitor: which buttons and axes the layout recognizes.
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `PATH` | required | `/dev/hidrawN`. |
-| `--layout ID` | matched by VID/PID, then built automatically | Layout id. |
-| `--seconds N` | 0 | Duration; 0 = until Ctrl-C. |
-| `--raw` | off | Print every raw report as hex (handshake diagnostics). |
-
 ### `keyboards`
 Lists keyboards usable as a gamepad (the values for `keyboard.device` in `daemon.json`). No options.
-
-### `testpage [PATH]`
-A web page to check buttons and axes in the browser, without the daemon.
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `PATH` | optional | `/dev/hidrawN`; can be chosen on the page. |
-| `--layout ID` | by VID/PID, then auto | Layout id. |
-| `--port PORT` | 8766 | Port. |
-| `--no-browser` | off | Do not open the browser. |
 
 ### `sdl-list`
 Shows what SDL3 sees (a check that hiding works). Needs the SDL3 library. No options.
@@ -120,41 +102,6 @@ Calibration wizard: learns the buttons and axes of any hidraw gamepad.
 | `--broad` | off | If the device is silent, also try handshakes of other vendors (SDL library). |
 | `--paddles` | off | Add the ML/MR steps (side/back paddles). |
 | `--save` | off | Save as `devices/calibrated_VID_PID[_ifN].json`. |
-
-### `handshake-probe PATH`
-Automatic handshake search for a silent interface (a receiver that sends nothing until it is "woken").
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `--broad` | off | Also try other vendors' handshakes. |
-| `--no-user` | off | Autonomous phase only (do not ask to press buttons). |
-| `--save` | off | Save the result as `devices/learned_VID_PID_ifN.json`. |
-| `--auto-seconds S` | 1.2 | Time to wait for each candidate in the autonomous phase. |
-| `--user-seconds S` | 2.5 | Time per candidate in the phase where you press buttons. |
-
-### `sniff [PATH]`
-Hex inspector of reports, for finding hidden buttons.
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `--layout ID` | | Layout id (for the handshake and report id). |
-| `--learn NAMES` | | Comma-separated button names to learn, e.g. `M1,M2,M3,M4`. |
-| `--seconds N` | 0 | Duration; 0 = until Ctrl-C. |
-| `--numbered` | off | The first byte of the report is the Report ID. |
-
-### `rumble-test PATH`
-Manual rumble check: the layout template, your own, or a command sweep.
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `--template TXT` | | e.g. `"05 0f {strong} {weak}"`. |
-| `--pad-to N` | | Pad the report with zeros to N bytes. |
-| `--sweep ID:FROM-TO` | | Sweep the second byte, e.g. `0x05:0x00-0x20`. |
-| `--crc32-at N` | | DS4 over Bluetooth: put the CRC-32 (seed A2) into bytes N..N+3, e.g. `74`. |
-| `--hold S` | 1.0 | Seconds per motor. |
-
-### `sdl-rumble`
-Rumble through SDL3 (reference). `--trace` runs it under `strace` and prints the hex of what SDL writes to `hidraw`.
 
 ## Hide the original gamepad
 
@@ -201,19 +148,10 @@ Windows: HidHide commands that hide the original gamepad from games.
 | `--vid-pid VID:PID` | Required, hex, e.g. `054c:09cc`. |
 | `--run` | Run the commands (administrator) instead of only printing them. |
 
-## Check and measure
+## Check
 
 ### `check PROFILE`
 Validates a JSON profile file; with `--layout ID` it is also compiled against that layout. See [Profiles](profiles.md).
-
-### `bench`
-Measures the software latency of the Pipeline.
-
-| Option | Default | Meaning |
-|--------|---------|---------|
-| `--reports N` | 200000 | Number of reports. |
-| `--profile NAME` | `precision_aim` | Profile. |
-| `--layout ID` | `sony_ds4_usb` | Layout. |
 
 ## Environment variables
 

@@ -12,7 +12,7 @@ from gamepad_remapd.config import BUILTIN_LAYOUTS
 from gamepad_remapd.core.manager import Manager
 from gamepad_remapd.input.base import DeviceInfo
 from gamepad_remapd.logic.layout import DeviceLayout, LayoutError, ReportParser, load_layouts
-from gamepad_remapd.tools.monitor_cli import _find_layout
+from gamepad_remapd.logic.autolayout import find_layout as _find_layout
 
 from .fakes import wait_frames
 

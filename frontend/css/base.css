@@ -1,0 +1,26 @@
+* { box-sizing: border-box; }
+body { @apply m-0 bg-canvas font-ui text-fg; font-size: 14px; line-height: 1.45; }
+h1 { @apply m-0 text-[16px]; }
+h2 { @apply mt-0 mb-[8px] text-[13px] uppercase text-muted; letter-spacing: .04em; }
+h3 { @apply mt-[14px] mb-[6px] text-[13px]; }
+code { @apply px-[5px] py-px rounded-[4px] bg-canvas break-all; font: 12px ui-monospace, Consolas, monospace; }
+
+/* form controls */
+button, select, input[type=text], input[type=number] {
+  @apply bg-canvas text-fg rounded-[6px] px-[9px] py-[5px];
+  font: inherit; border: 1px solid var(--line);
+}
+button { @apply cursor-pointer; }
+button.primary { @apply bg-accent text-accent-ink; border-color: var(--accent); }
+button:disabled { @apply opacity-50 cursor-default; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+textarea { @apply w-full min-h-[90px] bg-canvas text-fg rounded-[6px]; font: 12px ui-monospace, Consolas, monospace; border: 1px solid var(--line); }
+
+/* tables */
+table { @apply w-full text-[13px]; border-collapse: collapse; }
+th, td { @apply text-left px-[6px] py-[3px]; border-bottom: 1px solid var(--line); }
+td input[type=text] { @apply w-full font-mono; }
+td button { @apply px-[8px] py-[2px]; }
+
+pre.out, pre.hex { @apply mt-[8px] mb-0 whitespace-pre-wrap; }
+pre.out:empty { @apply hidden; }

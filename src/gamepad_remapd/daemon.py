@@ -13,6 +13,8 @@ import logging
 import multiprocessing
 import os
 import signal
+import threading
+import time
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -87,6 +89,23 @@ def run_daemon(cfg: DaemonConfig) -> None:
         pass
 
 
+def _watch_parent(is_alive, on_dead, interval: float = 1.0, sleep=time.sleep) -> None:
+    """Blocks until `is_alive()` is false, then calls `on_dead()` (the Web process must not outlive the daemon)."""
+    while is_alive():
+        sleep(interval)
+    on_dead()
+
+
+def _web_entry(cfg: DaemonConfig) -> None:
+    """Entry point of the Web child: exits when the daemon is killed (otherwise an orphan keeps the port busy)."""
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        threading.Thread(target=_watch_parent, args=(parent.is_alive, lambda: os._exit(0)),
+                         name="parent-watch", daemon=True).start()
+    from .web.app import run_web
+    run_web(cfg)
+
+
 def run_all(cfg: DaemonConfig) -> None:
     """The daemon in this process + the Web UI in a SEPARATE process (multiprocessing, spawn mode).
 
@@ -101,7 +120,7 @@ def run_all(cfg: DaemonConfig) -> None:
             log.warning(tr("Web UI disabled: aiohttp is required (pip install 'gamepad-remapd[web]'): %s"), e)
         else:
             ctx = multiprocessing.get_context("spawn")
-            proc = ctx.Process(target=run_web, args=(cfg,), name="gamepad-remapd-web", daemon=True)
+            proc = ctx.Process(target=_web_entry, args=(cfg,), name="gamepad-remapd-web", daemon=True)
             proc.start()
     try:
         run_daemon(cfg)

@@ -82,6 +82,7 @@ Events:
 | `system_info` | | Platform, backend, config and devices directories, currently hidden nodes, keyboard settings. |
 | `sdl_list` | | What SDL sees (`rc`, `text`). |
 | `unhide` | | Restore permissions of hidden nodes (Linux). |
+| `setup_hide` | `vid`, `pid`, `uninstall` | Linux: `setup-hide --hide VID:PID --service` (or `--uninstall`) through `pkexec` (a password dialog). Reply `{ok, text, handover}`; `handover` = the daemon exits in ~2 s and the systemd service takes over. Long timeout (200 s). |
 | `udev_rules` | `vid_pid` (list), `hide` (list), `group` | Generate udev rules text. |
 | `keyboards` | | Keyboards found by the keyboard-as-gamepad feature. |
 | `hidhide` | `vid`, `pid` (hex) | HidHide commands for the Windows setup. |
@@ -136,6 +137,7 @@ Send `X-Lang: <code>` (REST) or `?lang=<code>` (WebSocket) to receive texts in t
 | `GET /api/system` | | `system_info` |
 | `POST /api/system/sdl-list` | | `sdl_list` |
 | `POST /api/system/unhide` | | `unhide` |
+| `POST /api/system/setup-hide` | `{vid, pid, uninstall}` | `setup_hide` |
 | `POST /api/system/udev-rules` | `{"vid_pid": [], "hide": [], "group": null}` | `udev_rules` |
 | `GET /api/system/keyboards` | | `keyboards` |
 | `POST /api/system/hidhide` | `{"vid": "054c", "pid": "09cc"}` | `hidhide` |

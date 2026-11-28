@@ -2,7 +2,7 @@ import io
 import unittest
 from unittest import mock
 
-from gamepad_remapd.tools import sdl_rumble as sr
+from tools import sdl_rumble as sr
 
 TRACE = r'''1234 openat(AT_FDCWD, "/dev/hidraw13", O_RDWR|O_CLOEXEC) = 9
 1234 write(1, "hello\n", 6) = 6

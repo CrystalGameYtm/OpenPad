@@ -13,8 +13,8 @@ from gamepad_remapd.input.base import DeviceInfo
 from gamepad_remapd.input.evdev_linux import EvdevDevice, enumerate_evdev, parse_bits
 from gamepad_remapd.logic.autolayout import try_layout
 from gamepad_remapd.logic.layout import DeviceLayout, ReportParser
-from gamepad_remapd.tools import testpage as tpm
-from gamepad_remapd.tools.testpage import TestPage
+from tools import testpage as tpm
+from tools.testpage import TestPage
 
 from .fakes import FakeDevice
 from .test_autolayout import v1_report

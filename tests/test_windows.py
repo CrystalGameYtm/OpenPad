@@ -142,7 +142,7 @@ class NoLinuxModules(unittest.TestCase):
             "for m in ('fcntl','termios'): sys.modules[m] = None\n"
             "import gamepad_remapd.cli, gamepad_remapd.daemon, gamepad_remapd.core.manager, gamepad_remapd.core.session\n"
             "import gamepad_remapd.logic.profile, gamepad_remapd.output.vigem_windows, gamepad_remapd.output.dry\n"
-            "import gamepad_remapd.tools.bench, gamepad_remapd.input.hidapi_backend\n"
+            "import tools.bench, gamepad_remapd.input.hidapi_backend\n"
             "print('ok')\n")
         r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True,
                            env={"PYTHONPATH": str(ROOT / "src"), "PATH": ""})

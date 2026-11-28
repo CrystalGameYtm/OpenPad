@@ -15,6 +15,13 @@ from gamepad_remapd.web import locales
 
 PH = re.compile(r"\{(\w+)\}")
 STATIC = Path(locales.BUILTIN_DIR).parent
+TESTPAGE = Path(__file__).resolve().parent.parent / "tools" / "testpage_web"
+
+
+def client_files(*suffixes):
+    """All client files: the Web UI (any depth) and the page of tools/testpage.py."""
+    return sorted(f for root in (STATIC, TESTPAGE) for f in root.rglob("*") if f.suffix in suffixes and "locales" not in f.parts)
+
 
 
 class BuiltinLocales(unittest.TestCase):
@@ -33,17 +40,17 @@ class BuiltinLocales(unittest.TestCase):
 
     def test_every_key_used_by_the_clients_exists(self):
         used = set()
-        for js in ("app.js", "testpage.js"):
-            used |= set(re.findall(r"tx\(['\"]([\w.]+)['\"]", (STATIC / js).read_text(encoding="utf-8")))
-        for html in ("index.html", "testpage.html"):
-            used |= set(re.findall(r'data-i18n[\w-]*="([\w.]+)"', (STATIC / html).read_text(encoding="utf-8")))
+        for js in client_files(".js"):
+            used |= set(re.findall(r"tx\(['\"]([\w.]+)['\"]", js.read_text(encoding="utf-8")))
+        for html in client_files(".html"):
+            used |= set(re.findall(r'data-i18n[\w-]*="([\w.]+)"', html.read_text(encoding="utf-8")))
         used |= {f"tab.{t}" for t in ("device", "buttons", "sticks", "triggers", "gyro", "profiles", "diag", "system")}
         self.assertEqual(used - set(self.en), set())
 
     def test_no_cyrillic_outside_locales_in_client_code(self):
         cyr = re.compile("[Ѐ-ӿ]")
-        for name in ("app.js", "testpage.js", "i18n.js", "index.html", "testpage.html"):
-            self.assertIsNone(cyr.search((STATIC / name).read_text(encoding="utf-8")), name)
+        for f in client_files(".js", ".html"):
+            self.assertIsNone(cyr.search(f.read_text(encoding="utf-8")), str(f))
 
 
 class UserLocales(unittest.TestCase):
@@ -94,7 +101,7 @@ class ConfigLanguage(unittest.TestCase):
 
 class TestPageEndpoints(unittest.TestCase):
     def test_locale_api(self):
-        from gamepad_remapd.tools.testpage import TestPage, make_server
+        from tools.testpage import TestPage, make_server
         with tempfile.TemporaryDirectory() as home:
             old = os.environ.get("GAMEPAD_REMAPD_HOME")
             os.environ["GAMEPAD_REMAPD_HOME"] = home

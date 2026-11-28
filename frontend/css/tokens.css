@@ -1,0 +1,38 @@
+/* Colors are CSS variables (the canvas diagram reads them too: getComputedStyle in js/diagram.js). */
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --line: #d5d9e0; --text: #1c2026; --muted: #667085;
+  --accent: #1f6feb; --accent-ink: #ffffff; --ok: #1a7f37; --warn: #b54708; --bad: #c0362c;
+  --pad: #e9ecf1; --lit: #1f6feb; --dz: rgba(192, 54, 44, .16);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151a; --panel: #1a1f27; --line: #2c3340; --text: #e6e9ef; --muted: #98a2b3;
+    --accent: #4c8dff; --accent-ink: #0b1220; --ok: #4ac26b; --warn: #f0a04b; --bad: #ff6b60;
+    --pad: #232a35; --lit: #4c8dff; --dz: rgba(255, 107, 96, .2);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12151a; --panel: #1a1f27; --line: #2c3340; --text: #e6e9ef; --muted: #98a2b3;
+  --accent: #4c8dff; --accent-ink: #0b1220; --ok: #4ac26b; --warn: #f0a04b; --bad: #ff6b60;
+  --pad: #232a35; --lit: #4c8dff; --dz: rgba(255, 107, 96, .2);
+}
+
+/* The same variables as Tailwind tokens: bg-canvas, bg-surface, text-fg, text-muted, border-line, text-ok, ... */
+@theme inline {
+  --color-canvas: var(--bg);
+  --color-surface: var(--panel);
+  --color-line: var(--line);
+  --color-fg: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-pad: var(--pad);
+  --color-lit: var(--lit);
+  --color-dz: var(--dz);
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+}

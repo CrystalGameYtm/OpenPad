@@ -1,6 +1,6 @@
 """Live layout monitor: checks that buttons and axes are recognized CORRECTLY.
 
-    gamepad-remapd monitor /dev/hidraw8
+    python tools/monitor.py /dev/hidraw8
 
 Reads raw reports, parses them by the layout (saved or built from the descriptor) and
 prints events: which button was pressed, which output target it maps to, and large axis changes.
@@ -17,20 +17,13 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, TextIO
 
-from ..input import DeviceGone, enumerate_devices, open_device, run_handshake
-from ..logic.autolayout import try_layout
-from ..logic.layout import HAT_DEFAULT_TARGETS, DeviceLayout, ReportParser
-from ..i18n import tr
+from gamepad_remapd.input import DeviceGone, enumerate_devices, open_device, run_handshake
+from gamepad_remapd.logic.autolayout import find_layout as _find_layout, try_layout
+from gamepad_remapd.logic.layout import HAT_DEFAULT_TARGETS, DeviceLayout, ReportParser
+from gamepad_remapd.i18n import tr
+from tools import _common as common
 
 AXIS_PRINT_FRACTION = 0.25      
-
-
-def _find_layout(info, layouts: Dict[str, DeviceLayout]) -> Optional[DeviceLayout]:
-    if info.backend in ("evdev", "xusb"):
-        return try_layout(info)                  # evdev: synthetic report, the saved hidraw layouts do not fit
-    cands = [l for l in layouts.values() if l.matches(info.vid, info.pid, info.interface, info.bus)]
-    cands.sort(key=lambda l: (l.interface is None, -l.priority))       
-    return cands[0] if cands else try_layout(info)
 
 
 def run(path: str, layouts: Dict[str, DeviceLayout], layout_id: Optional[str] = None,
@@ -113,3 +106,27 @@ def run(path: str, layouts: Dict[str, DeviceLayout], layout_id: Optional[str] = 
         print(tr('\n'
                  'No reports arrived. Turn the gamepad on and press any button (a 2.4 GHz gamepad falls asleep and then stays silent); make sure this is the right hidraw interface.'), file=out)
     return 0
+
+
+def main(argv=None) -> int:
+    def build():
+        mo = common.parser(tr('live monitor: which buttons/axes are recognized by the layout'))
+        mo.add_argument("path", help="/dev/hidrawN")
+        mo.add_argument("--layout", help=tr('layout id (default: matched by VID/PID, then auto)'))
+        mo.add_argument("--seconds", type=float, default=0, help=tr('0 = until Ctrl-C'))
+        mo.add_argument("--raw", action="store_true", help=tr('print every raw report as hex (handshake diagnostics)'))
+        return mo
+    args = common.start(argv, build)
+
+    def go() -> int:
+        cfg = common.config(args)
+        layouts = common.layouts_for(cfg)
+        if args.layout and args.layout not in layouts:
+            print(tr('layout {0!r} not found (available: {1})', args.layout, ', '.join(sorted(layouts)) or '—'), file=sys.stderr)
+            return 1
+        return run(args.path, layouts, args.layout, args.seconds, cfg.backend, args.raw)
+    return common.guarded(go)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

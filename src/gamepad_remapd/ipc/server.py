@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import os
+import signal
 import logging
 from typing import Any, Awaitable, Callable, Dict, Optional
 
@@ -49,7 +51,7 @@ class ControlServer:
             "patch_profile": self._patch_profile, "calibrate_gyro": self._calibrate_gyro,
             "stats": self._stats, "stats_reset": self._stats_reset,
             "sniff": self._sniff,
-            "system_info": self._system_info, "sdl_list": self._sdl_list, "unhide": self._unhide,
+            "system_info": self._system_info, "sdl_list": self._sdl_list, "unhide": self._unhide, "setup_hide": self._setup_hide,
             "udev_rules": self._udev_rules, "keyboards": self._keyboards, "hidhide": self._hidhide,
             "check_profile": self._check_profile, "autolayout": self._autolayout, "rumble": self._rumble,
         }
@@ -231,6 +233,14 @@ class ControlServer:
 
     async def _unhide(self, p: dict) -> dict:
         return await asyncio.to_thread(sysops.unhide)
+
+    async def _setup_hide(self, p: dict) -> dict:
+        res = await asyncio.to_thread(sysops.setup_hide, self.m.cfg, str(p.get("vid") or ""), str(p.get("pid") or ""),
+                                      uninstall=bool(p.get("uninstall")))
+        if res["handover"]:             # the new privileged service starts after this process exits
+            log.info(tr('Hiding is set up: this daemon exits so that the systemd service takes over'))
+            asyncio.get_running_loop().call_later(2.0, os.kill, os.getpid(), signal.SIGTERM)
+        return res
 
     async def _udev_rules(self, p: dict) -> dict:
         return sysops.udev_rules(self.m.all_layouts(), list(p.get("vid_pid") or []),

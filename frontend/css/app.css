@@ -1,0 +1,27 @@
+/* Source of the Web UI stylesheet (Tailwind CSS v4). Build:  cd frontend && npm install && npm run build:css
+ * The result is src/gamepad_remapd/web/static/app.css (served by the Web process; the CSP allows only 'self' styles).
+ *
+ * Preflight (Tailwind's reset) is deliberately NOT imported: the UI relies on the browser defaults for p, dl, details, ...
+ * so the page looks exactly as before. Only the theme and the utilities are used.
+ *
+ * Layout of the sources, in cascade order (do not reorder: a few rules rely on it):
+ *   tokens.css      colors / fonts: CSS variables (light, dark, forced theme) + the Tailwind theme that points at them
+ *   base.css        reset, body, headings, forms, tables, code
+ *   layout.css      header, the two-column page, the diagram panel, tabs, profile bar
+ *   components.css  badges, chips, cards, sliders, curve, bars, toast, protocol, selection, ...
+ *   responsive.css  narrow screens
+ *
+ * Automatic source scanning is OFF (source(none)). The scanner treats every word in js/ and index.html as a possible
+ * class, so plain words (inline, grow, block, table, hidden, filter, ...) produced utilities that, living in the
+ * "utilities" layer, overrode the component classes of the same name. Utilities are opt-in instead: list the ones you
+ * need in the @source inline(...) line below (brace expansion works, e.g. "bg-{surface,canvas}"), then rebuild. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source inline("bg-surface text-muted border-line");
+
+@import "./tokens.css";
+@import "./base.css" layer(components);
+@import "./layout.css" layer(components);
+@import "./components.css" layer(components);
+@import "./responsive.css" layer(components);
