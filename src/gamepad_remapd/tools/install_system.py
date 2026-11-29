@@ -90,6 +90,8 @@ def install_service(start: bool = True, home: Optional[Path] = None, runner: Cal
     if r.returncode:
         out(tr('WARNING: {0} -> code {1}', "systemctl --user enable", r.returncode))
         return 1
+    if start:  # `enable --now` leaves an already running service on the old unit text
+        runner(["systemctl", "--user", "restart", UNIT_NAME], check=False)
     return 0
 
 

@@ -63,24 +63,27 @@ if [[ -z "$WHEEL" ]]; then
   WHEEL_URL="$(printf '%s' "$JSON" | "$PY" -c 'import json,sys
 for a in json.load(sys.stdin).get("assets", []):
     if a["name"].endswith(".whl"):
-        print(a["browser_download_url"]); break')"
+        print(a["name"] + "\t" + a["browser_download_url"]); break')"
   [[ -n "$WHEEL_URL" ]] || fail "The release has no wheel file."
+  WHEEL_NAME="${WHEEL_URL%%$'\t'*}"; WHEEL_URL="${WHEEL_URL#*$'\t'}"   # decoded file name (it may contain "+") and its URL
   echo "$WHEEL_URL"
   TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-  WHEEL="$TMP/$(basename "$WHEEL_URL")"
+  WHEEL="$TMP/$WHEEL_NAME"
   curl -fsSL -o "$WHEEL" "$WHEEL_URL" || fail "Download failed."
 fi
 [[ -f "$WHEEL" ]] || fail "File not found: $WHEEL"
 WHEEL="$(cd "$(dirname "$WHEEL")" && pwd)/$(basename "$WHEEL")"
+# a proper file:// URL: "+" and other special characters in the file name must be percent-encoded
+WHEEL_URI="$("$PY" -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).as_uri())' "$WHEEL")"
 
 # 2. Private environment + the program
 say "Installing the program into $VENV"
 "$PY" -m venv "$VENV"
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
-if ! "$VENV/bin/python" -m pip install --quiet "gamepad_remapd[web,speed] @ file://$WHEEL" 2>/dev/null; then
+if ! "$VENV/bin/python" -m pip install --quiet "gamepad_remapd[web,speed] @ $WHEEL_URI" 2>/dev/null; then
+  "$VENV/bin/python" -m pip install --quiet "gamepad_remapd[web] @ $WHEEL_URI" \
+    || fail "pip could not install the program (the pip message is above). Check your internet connection and run the installer again."
   echo "(the optional speed-up package could not be installed, continuing without it)"
-  "$VENV/bin/python" -m pip install --quiet "gamepad_remapd[web] @ file://$WHEEL" \
-    || fail "pip could not install the dependencies. Check your internet connection and run the installer again."
 fi
 mkdir -p "$BIN"
 ln -sf "$VENV/bin/gamepad-remapd" "$BIN/gamepad-remapd"

@@ -18,13 +18,9 @@ RuntimeDirectory=gamepad-remapd
 RuntimeDirectoryMode=0700
 
 
-NoNewPrivileges=yes
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=%h/.config/gamepad-remapd
-PrivateTmp=yes
+# No NoNewPrivileges / ProtectSystem / PrivateTmp here on purpose: the Web UI's "Set up hiding" runs pkexec from this
+# service, and pkexec (setuid) refuses to work under NoNewPrivileges; its child also has to write /etc/udev and /etc/systemd.
 ProtectControlGroups=yes
-RestrictNamespaces=yes
 LockPersonality=yes
 
 [Install]
