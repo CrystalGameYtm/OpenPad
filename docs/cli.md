@@ -25,6 +25,7 @@ Without a command the program prints the help and exits. Command output and `--h
 | Inspect | `list`, `keyboards`, `sdl-list` |
 | Bring up a new device | `autolayout`, `calibrate` |
 | Hide the original gamepad | `setup-hide`, `udev-rules`, `unhide`, `hidhide` (Windows) |
+| Update | `update` |
 | Check | `check` |
 
 Device paths are `/dev/hidrawN` (Linux). Find them with `gamepad-remapd list`.
@@ -147,6 +148,15 @@ Windows: HidHide commands that hide the original gamepad from games.
 |--------|---------|
 | `--vid-pid VID:PID` | Required, hex, e.g. `054c:09cc`. |
 | `--run` | Run the commands (administrator) instead of only printing them. |
+
+## Update
+
+### `update [--check] [--canary | --stable]`
+Installs the newest release into the environment the program runs from (the one made by `install.sh`) and restarts the running user service.
+The channel is taken from the installed version (`…devN` = canary); `--canary` / `--stable` switch it. `--check` only says whether a newer
+version exists. The config (profiles, devices) is never touched. If pip fails the installed version stays as it was. The hiding system service
+(if you set it up) keeps running the old version until `sudo systemctl restart gamepad-remapd`. A copy that is not in a private environment
+(`pip install -e .` for development) is not updated this way.
 
 ## Check
 

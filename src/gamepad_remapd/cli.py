@@ -316,6 +316,12 @@ def cmd_install_service(args) -> int:
     return ins.uninstall_service() if args.uninstall else ins.install_service(start=not args.no_start)
 
 
+def cmd_update(args) -> int:
+    """Installs the newest release into the environment the program runs from."""
+    from .tools import updater
+    return updater.update(channel="canary" if args.canary else "stable" if args.stable else None, check_only=args.check)
+
+
 def cmd_unhide(args) -> int:
     """Gives back permissions to nodes hidden by the daemon (after a crash). Without permissions — a hint about udevadm trigger."""
     from .config import default_runtime_dir
@@ -466,6 +472,13 @@ def build_parser() -> argparse.ArgumentParser:
     isv.add_argument("--no-start", action="store_true", help=tr('enable only, do not start now'))
     isv.add_argument("--uninstall", action="store_true", help=tr('remove the user service'))
     isv.set_defaults(fn=cmd_install_service)
+
+    up = sub.add_parser("update", help=tr('install the newest release (same channel as the installed one)'))
+    up.add_argument("--check", action="store_true", help=tr('only say whether a newer version exists'))
+    upc = up.add_mutually_exclusive_group()
+    upc.add_argument("--canary", action="store_true", help=tr('switch to / use the rolling canary build'))
+    upc.add_argument("--stable", action="store_true", help=tr('switch to / use the latest stable release'))
+    up.set_defaults(fn=cmd_update)
 
     uh = sub.add_parser("unhide", help=tr('Linux: restore permissions on the original gamepad nodes after a daemon crash'))
     uh.set_defaults(fn=cmd_unhide)

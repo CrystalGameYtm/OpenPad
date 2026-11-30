@@ -14,4 +14,8 @@ Architecture (processes and threads):
 The hot path NEVER enters asyncio: a blocking read plus synchronous processing in a
 dedicated thread gives the lowest and most stable latency.
 """
-__version__ = "0.1.0"
+try:   # the version lives in pyproject.toml; the installed metadata is the single source
+    from importlib.metadata import version as _v
+    __version__ = _v("gamepad_remapd")
+except Exception:  # running from an unpacked tree
+    __version__ = "0.0.0+unknown"

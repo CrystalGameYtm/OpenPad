@@ -29,7 +29,9 @@ curl -fsSL https://github.com/CrystalGameYtm/OpenPad/releases/latest/download/in
 Or download `install.sh` from the [Releases](https://github.com/CrystalGameYtm/OpenPad/releases) page and run `bash install.sh --canary`.
 It puts the program in its own folder (`~/.local/share/gamepad-remapd`), adds the command `gamepad-remapd`, asks for your `sudo`
 password once to allow access to gamepads, and starts the program at login. Options: `--no-service`, `--no-system`, `--wheel FILE`
-(a file you downloaded), `--uninstall` (your profiles are kept). Re-run the same command to update.
+(a file you downloaded), `--uninstall` (your profiles are kept).
+
+**Update:** `gamepad-remapd update` installs the newest release of your channel and restarts the service (`--check` only looks, `--canary` / `--stable` switch the channel). Your profiles are not touched.
 
 Then plug in the gamepad and:
 
