@@ -1,0 +1,10 @@
+@media (max-width: 700px) {
+  nav[role=tablist] { @apply flex-nowrap overflow-x-auto; scrollbar-width: thin; }
+  main { @apply p-[8px] gap-[8px]; }
+  header { @apply px-[10px] py-[8px] gap-[8px]; }
+  .live, aside { @apply p-[8px]; }
+  .row { grid-template-columns: 104px minmax(0, 1fr) 44px; }
+  .gyrorow { grid-template-columns: 3rem 1fr 5rem; }
+  button, select, input[type=text] { @apply min-h-[36px]; }
+  .chips { @apply max-h-[64px] overflow-y-auto; }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "gamepad-remapd-web",
+  "private": true,
+  "description": "Build of the Web UI stylesheet (Tailwind CSS). Not part of the Python package: only its output, src/gamepad_remapd/web/static/app.css, is shipped.",
+  "scripts": {
+    "build:css": "tailwindcss -i css/app.css -o ../src/gamepad_remapd/web/static/app.css --minify",
+    "watch:css": "tailwindcss -i css/app.css -o ../src/gamepad_remapd/web/static/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

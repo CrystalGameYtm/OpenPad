@@ -1,0 +1,24 @@
+{
+  "_comment": "TEMPLATE for a 2.4 GHz receiver (Flydigi / 8BitDo / GameSir / etc.). Files whose names start with '_' are NOT loaded by the daemon: copy to config/devices/<id>.json and fill it in. All values below are PLACEHOLDERS, not the real protocol of any vendor. The real handshake bytes and the bit map must be obtained from your device: (1) `lsusb -d <vid>:<pid>` -> VID/PID; (2) `python tools/sniff.py /dev/hidrawN` -> button positions (including M1–M4/C/Z); (3) if the receiver stays silent until the vendor mode is activated, capture the USB traffic of the vendor's official software (Wireshark + usbmon on Linux, USBPcap on Windows) and move the feature/output reports into 'handshake'.",
+  "name": "Template 2.4G receiver",
+  "match": { "vid": "0000", "pid": "0000", "interface": null },
+  "report_id": null,
+  "read_size": 64,
+
+  "handshake": [
+    { "op": "feature_set", "data": "00 00 00", "_note": "HIDIOCSFEATURE / hid_send_feature_report; the first byte = Report ID (00 if there is no numbering)" },
+    { "op": "sleep_ms", "ms": 20 },
+    { "op": "output", "data": "00 00 00", "_note": "a regular output report (write)" },
+    { "op": "feature_get", "report_id": 0, "length": 64, "_note": "read the reply for diagnostics (log only)" }
+  ],
+
+  "buttons": {
+    "A":  { "byte": 0, "bit": 0, "target": "A" },
+    "M1": { "byte": 0, "bit": 1, "target": "M1" }
+  },
+  "fields": {
+    "LX": { "offset": 1, "fmt": "s16le" },
+    "LY": { "offset": 3, "fmt": "s16le" }
+  },
+  "sticks": { "left": ["LX", "LY"] }
+}

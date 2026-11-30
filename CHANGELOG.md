@@ -1,0 +1,61 @@
+# Changelog
+
+## Unreleased
+- **Easier update**: `gamepad-remapd update` (`--check`, `--canary`, `--stable`) downloads the newest release of the channel from GitHub, installs it with the program's own pip and restarts the user service; your config is untouched. **Fix**: `--version` printed a fixed `0.1.0`; it now reads the installed package version.
+- **Fix**: "Set up hiding" in the Web UI failed with "pkexec must be setuid root" when the daemon ran as the user service: the unit had `NoNewPrivileges=yes` (which makes setuid `pkexec` refuse to work) and `ProtectSystem=strict` (the elevated child could not write `/etc`). Those sandbox options are removed from the user unit; `install-service` now also restarts a running service so the new unit takes effect.
+- **Tailwind CSS for the Web UI**: the stylesheet is now built from `frontend/css/` (tokens, base, layout, components, responsive) with Tailwind v4 (no preflight, so the look is unchanged); `npm run build:css` in `frontend/` writes `web/static/app.css`; canary/release workflows build it before the wheel, `ci.yml` checks that it builds. The built `web/static/app.css` is no longer committed (`.gitignore`); CI builds it, and a fresh clone needs `cd frontend && npm install && npm run build:css` once. Source scanning is off (`source(none)`): scanner-generated utilities such as `.inline`/`.grow` overrode component classes; utilities are opt-in via `@source inline(...)` in `frontend/css/app.css`.
+- **Web UI code structure**: the 900-line `app.js` is split into ES modules in `web/static/js/` (`main`, `dom`, `state`, `api`, `data`, `header`, `tabs`, `widgets`, `diagram` and one `tab-*` module per tab); behaviour unchanged. See `docs/development.md`.
+- **Diagnostic tools moved out of the program**: `sniff`, `monitor`, `rumble-test`, `sdl-rumble`, `testpage`, `handshake-probe` and `bench` are no longer subcommands of `gamepad-remapd`; they are scripts in the repository's `tools/` folder (`python tools/sniff.py ...`), see `docs/tools.md`. `hidhide`, `sdl-list`, `calibrate`, `autolayout`, `setup-hide` etc. stay in the program. Shared pieces moved into the package (`logic.autolayout.find_layout`, `tools/sdl.py`); the test page files are in `tools/testpage_web/`.
+- **No run-from-sources mode**: generated systemd units, `pkexec`/`sudo` re-executions and hint texts no longer set `PYTHONPATH`/`WorkingDirectory` or suggest `env PYTHONPATH=src python3 -m ...`; the program always runs as an installed package (a release or `pip install -e .`). CI installs the package before running the tests.
+- **Fix**: a second `serve` while the daemon already runs (for example as the user service) prints how to get the Web UI link and how to stop the service instead of a traceback.
+- **Fix**: `install.sh` failed with "No such file" for wheels whose name contains `+` (canary versions): the file name is now taken decoded from the release data and passed to pip as a properly encoded `file://` URL; a failed install no longer reports the optional speed-up package as the cause.
+- **Installation only from a release**: `install.sh` is now a release asset (canary and `v*` tags, new workflow `release.yml`) that downloads the wheel from GitHub; no clone or build is needed. The Linux system steps moved into the program: `gamepad-remapd install-system` (udev rules, `uinput`, real-time limits, group `input`; asks for sudo itself; `--uninstall`) and `gamepad-remapd install-service` (systemd user service with the real path of the program; `--no-start`, `--uninstall`). The files live in the package (`gamepad_remapd/data/`), `packaging/linux/` is gone. Fixes: the installer no longer depends on the executable bit of a file inside an archive, and adds `~/.local/bin` to the PATH of fish.
+- **Hiding from the Web UI**: the "Set up hiding" button (Device tab) asks the desktop's polkit for a password (`pkexec`), installs the udev rules and the privileged systemd service, then the unprivileged daemon exits and the service takes over (the page reloads by itself); "Remove hiding setup" in the System tab. New API `POST /api/system/setup-hide` (`{vid, pid, uninstall}`), hidden CLI flag `setup-hide --handover PID`; `PKEXEC_UID` is honoured to find the real user. Without pkexec / a polkit agent the page shows the terminal command.
+- **Fix**: `daemon.py` used `time` and `threading` without importing them (the Web child's parent watch crashed at import).
+- Web UI: clicking the D-pad on the diagram also works for layouts that name it `PAD_UP`… (not only `DPAD_UP`…).
+- **Fix**: the `setup-hide --service` systemd service exited at once and restarted in a loop: `serve` saw the service as "already running" (itself) and quit with status 0, so hiding never worked. The service's own process is no longer counted.
+- **Easier installation (Linux)**: `./install.sh` in the repository root does everything in one go (private venv in `~/.local/share/gamepad-remapd`, `~/.local/bin/gamepad-remapd`, udev/uinput/group through one `sudo`, systemd user service; `--no-service`, `--no-system`, `--uninstall`). New command `gamepad-remapd link` prints the Web UI sign-in link. README rewritten shorter; translation and D-pad/output-protocol details moved to `docs/development.md`.
+- **Web UI**: the gamepad diagram is clickable (a click selects the input; the table row, the input chip and a new detail card with the target editor stay in sync; chips and rows work from the keyboard), an "unsaved changes" marker with a highlighted Save button, and an "auto-detected layout" badge. See `docs/ui-concept.md`.
+- **Security fixes** (from an external review):
+  - `hidden.json` (restoring permissions after a crash) was trusted blindly while the daemon may hold `CAP_FOWNER`: a process of the same
+    user could make it `chmod` any file (`/etc/shadow` …). Now only `/dev/hidrawN` and `/dev/input/{event,js}N` that are character devices
+    are touched, only with plain permission bits, and a state file or directory that others can write, or that belongs to another user, is ignored.
+    The file is written atomically with mode 0600.
+  - The runtime directory fallback (`/tmp/gamepad-remapd-<uid>`) is created with mode 0700 and refused if it belongs to another user or is a
+    symbolic link; `/run/user/<uid>` is preferred when `XDG_RUNTIME_DIR` is not set.
+  - The Web UI/API now needs a token (`<config>/web.token`, cookie or `Authorization: Bearer`), also for `/ws`; the daemon prints a one-time
+    sign-in link. `"web_auth": false` restores the old behaviour. **Existing bookmarks of `http://127.0.0.1:8765/` need the link once.**
+- New opt-in input backend `xusb`: `"xinput_backend": "usb"` in `daemon.json` reads wired Xbox 360-protocol XInput pads
+  directly over USB (usbfs), without the kernel `xpad` driver (which can hang after a replug). Rumble goes through the OUT endpoint.
+  Falls back to evdev when usbfs is not accessible. Input and rumble confirmed on a real pad (Flydigi Direwolf 3, XInput mode; rumble needs a good USB port, not a USB 2.0 hub); rebinding `xpad` after a crash not yet verified. udev rule added for access.
+- Documentation in `docs/`: architecture, configuration, command-line, profiles, layouts, calibration, control protocol / Web API,
+  troubleshooting, development. Fixed `list -v` in the Windows notes (`-v` goes before the command).
+- Daemon/CLI messages are translatable too: English source text in code + `messages/<code>.json` catalogs (built-in `uk`,
+  user overrides in `<config>/messages/`); language from `"language"` in `daemon.json` (`auto` = English; the web page follows the browser picker).
+  The API now reports "not found" as code `not_found` (HTTP 404) independent of the message language.
+- Web UI translations are now JSON files (`web/static/locales/*.json`, built-in `en` and `uk`; user files in `<config>/locales/`).
+  The language comes from the header picker, `"language"` in `daemon.json`, or the browser. Applies to the main UI and the test page.
+- CI: rolling `canary` pre-release built from `main` after the tests pass (`.github/workflows/canary.yml`).
+- Triggers: sensitivity, travel inversion, `analog` / `digital` (+`threshold`) / `off` modes, two-stage actions
+  `stages.soft|full` (button/key/mouse, thresholds with hysteresis), `button_value` — the LT/RT value while a button
+  mapped to LT/RT is held.
+- Web UI reworked: tabs Device / Buttons / Sticks / Triggers / Gyro / Profiles / Diagnostics / System;
+  the profile bar (apply/save) is always at the top; responsive layout for phones.
+- Functions that were previously CLI-only are now in the GUI: sdl-list, unhide, udev-rules, hidhide, keyboards, check
+  (profile check), autolayout (layout from the descriptor), rumble-test (simple test), profile import/export/delete,
+  JSON editor. New APIs: /api/system*, /api/profiles-check, /api/devices/{id}/autolayout|rumble.
+
+## 0.2.0 — November 2026
+* Remapping gamepad → keyboard keys and mouse (`KEY_*`, `MOUSE_*`), virtual keyboard (uinput / SendInput).
+* D-pad as buttons mode (`dpad_mode: "buttons"`).
+* Rumble: DS4 over Bluetooth (report `0x11` + CRC-32), `rumble-test`, `sdl-rumble`.
+* Gyro: live °/s in the UI, zero calibration (`gyro.bias`).
+* Web UI: "Protocol" tab (protocol description, device mode, output protocol, hiding the original); ML/MR removed from the UI.
+* Output protocol per device: XInput emulation (recommended), native DS4 / DInput (experimental, with warnings).
+* Hiding of the original rewritten: all nodes of the physical device (hidraw/event/js) are closed, tracked and restored;
+  `setup-hide`, `unhide`, `sdl-list`, `serve --privileged`.
+* Linux: udev rules for Bluetooth hidraw, friendlier messages and backoff when permissions are missing.
+* Windows (basic, not verified on hardware): ViGEm, SendInput, HidHide, built-in WinAPI HID backend without hidapi.
+
+## 0.1.0
+* First public state: hidraw/evdev/hidapi → uinput, layouts, calibration, Web UI, profiles, udev.

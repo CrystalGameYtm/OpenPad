@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="tp.title">Gamepad test</title>
+  <link rel="stylesheet" href="/testpage.css">
+</head>
+<body>
+  <header>
+    <h1 data-i18n="tp.title">Gamepad test</h1>
+    <label class="check"><input type="checkbox" id="auto" checked> <span data-i18n="tp.auto_cb">Auto</span></label>
+    <label><span data-i18n="tab.device">Device</span> <select id="device"></select></label>
+    <label><span data-i18n="tp.layout_lbl">Layout</span> <select id="layout"></select></label>
+    <button id="btn-refresh" type="button" data-i18n="tp.refresh">Refresh list</button>
+    <button id="btn-open" type="button" class="primary" data-i18n="btn.open">Open</button>
+    <button id="btn-close" type="button" data-i18n="btn.close" hidden>Close</button>
+    <button id="btn-hs" type="button" data-i18n="tp.btn_hs">Find handshake…</button>
+    <button id="btn-cal" type="button" data-i18n="tp.btn_cal">Calibration wizard…</button>
+    <select id="lang" data-i18n-aria-label="hdr.lang" aria-label="Language" hidden></select>
+  </header>
+
+  <div id="statusbar" role="status">
+    <span id="st-state" class="badge" data-i18n="tp.not_open">not open</span>
+    <span id="st-info"></span>
+    <span id="st-rate"></span>
+  </div>
+  <div id="warn" hidden></div>
+
+  <section id="hs" class="card hs" hidden data-i18n-aria-label="tp.hs_h" aria-label="Handshake search">
+    <h2 data-i18n="tp.hs_h">Handshake search</h2>
+    <p class="hint" data-i18n="tp.hs_hint"></p>
+    <div class="toolbar">
+      <label><span data-i18n="tp.iface">Interface</span> <select id="hs-device"></select></label>
+      <label class="check"><input type="checkbox" id="hs-broad"> <span data-i18n="tp.hs_broad">Broad search (other vendors’ handshakes)</span></label>
+      <button id="hs-start" type="button" class="primary" data-i18n="tp.search">Search</button>
+      <button id="hs-stop" type="button" data-i18n="tp.stop" hidden>Stop</button>
+      <button id="hs-save" type="button" class="primary" data-i18n="tp.save_layout" hidden>Save layout</button>
+    </div>
+    <div id="hs-banner" hidden></div>
+    <div id="hs-msg"></div>
+    <pre id="hs-samples" hidden></pre>
+    <ol id="hs-log"></ol>
+  </section>
+
+  <section id="cal" class="card hs" hidden data-i18n-aria-label="tp.cal_h" aria-label="Calibration wizard">
+    <h2><span data-i18n="tp.cal_h">Calibration wizard</span> <small id="cal-progress"></small></h2>
+    <p class="hint" data-i18n="tp.cal_hint"></p>
+    <div class="toolbar">
+      <label><span data-i18n="tp.iface">Interface</span> <select id="cal-device"></select></label>
+      <label class="check"><input type="checkbox" id="cal-broad"> <span data-i18n="tp.cal_broad">Broad handshake search</span></label>
+      <button id="cal-start" type="button" class="primary" data-i18n="tp.cal_start">Start</button>
+      <button id="cal-done" type="button" data-i18n="tp.cal_done" hidden>Done (axis)</button>
+      <button id="cal-skip" type="button" data-i18n="tp.skip" hidden>Skip</button>
+      <button id="cal-stop" type="button" data-i18n="tp.stop" hidden>Stop</button>
+      <button id="cal-save" type="button" class="primary" data-i18n="tp.save_layout" hidden>Save layout</button>
+    </div>
+    <progress id="cal-bar" max="1" value="0" hidden></progress>
+    <div id="cal-banner" hidden></div>
+    <div id="cal-msg"></div>
+    <ul id="cal-done-list" class="calres"></ul>
+  </section>
+
+  <main>
+    <section class="card" data-i18n-aria-label="tab.buttons" aria-label="Buttons">
+      <h2><span data-i18n="tab.buttons">Buttons</span> <small id="progress"></small></h2>
+      <p class="hint" data-i18n="tp.buttons_hint"></p>
+      <div id="buttons" class="chips"></div>
+    </section>
+
+    <section class="card" data-i18n-aria-label="tp.sticks_h" aria-label="Sticks and triggers">
+      <h2 data-i18n="tp.sticks_h">Sticks and triggers</h2>
+      <p class="hint" data-i18n="tp.sticks_hint"></p>
+      <div class="sticks"><canvas id="cv-left" width="220" height="250"></canvas><canvas id="cv-right" width="220" height="250"></canvas></div>
+      <div id="bars"></div>
+    </section>
+
+    <section class="card wide" data-i18n-aria-label="tp.raw_h" aria-label="Raw report">
+      <h2><span data-i18n="tp.raw_h">Raw report</span> <small id="rawinfo"></small></h2>
+      <p class="hint" data-i18n="tp.raw_hint"></p>
+      <div class="toolbar">
+        <button id="btn-calib" type="button" data-i18n="tp.btn_calib">Calibrate noise (2 s)</button>
+        <button id="btn-clear-noise" type="button" data-i18n="tp.btn_clear_noise">Reset noise</button>
+        <span id="calib-state"></span>
+      </div>
+      <div id="hex" class="hex"></div>
+    </section>
+
+    <section class="card wide" data-i18n-aria-label="tp.log_aria" aria-label="Event log">
+      <h2><span data-i18n="tp.log_h">Log</span> <button id="btn-clear-log" type="button" class="small" data-i18n="tp.clear">Clear</button></h2>
+      <ol id="log"></ol>
+    </section>
+  </main>
+
+  <script src="/i18n.js" defer></script>
+  <script src="/testpage.js" defer></script>
+</body>
+</html>

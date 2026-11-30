@@ -1,0 +1,12 @@
+{
+  "name": "default",
+  "description": "Neutral profile: 6% radial dead zones, linear curves, default layout",
+  "sticks": {
+    "left":  { "inner_deadzone": 0.06, "outer_deadzone": 0.98, "shape": "radial", "curve": { "type": "linear" } },
+    "right": { "inner_deadzone": 0.06, "outer_deadzone": 0.98, "shape": "radial", "curve": { "type": "linear" } }
+  },
+  "triggers": {
+    "left":  { "inner_deadzone": 0.02, "outer_deadzone": 1.0 },
+    "right": { "inner_deadzone": 0.02, "outer_deadzone": 1.0 }
+  }
+}

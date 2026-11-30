@@ -1,0 +1,14 @@
+{
+  "_comment": "Keyboard -> gamepad. Left: the key, right: the target (a button, LT/RT, or LS_*/RS_* for sticks). Put your own keymaps in <config>/keymaps/<name>.json and set \"keymap\": \"<name>\" in daemon.json (the keyboard section).",
+  "name": "default",
+  "keys": {
+    "W": "LS_UP", "S": "LS_DOWN", "A": "LS_LEFT", "D": "LS_RIGHT",
+    "UP": "RS_UP", "DOWN": "RS_DOWN", "LEFT": "RS_LEFT", "RIGHT": "RS_RIGHT",
+    "SPACE": "A", "C": "B", "F": "X", "R": "Y",
+    "Q": "LB", "E": "RB", "Z": "LT", "X": "RT",
+    "LEFTSHIFT": "LS", "LEFTCTRL": "RS",
+    "TAB": "BACK", "ENTER": "START", "G": "GUIDE",
+    "I": "UP", "K": "DOWN", "J": "LEFT", "L": "RIGHT"
+  },
+  "options": { "walk_key": "LEFTALT", "walk_scale": 0.5, "circle": true }
+}

@@ -1,0 +1,27 @@
+# User service of gamepad-remapd. Installed by `gamepad-remapd install-service` ({exe} is filled in).
+#   systemctl --user status gamepad-remapd
+#   journalctl --user -u gamepad-remapd -f
+# systemd cannot raise the hard rtprio limit by itself, so LimitRTPRIO= is deliberately not set here.
+[Unit]
+Description=Gamepad remapper (hidraw -> uinput) + Web UI
+After=graphical-session.target
+
+[Service]
+Type=simple
+
+ExecStart={exe} serve
+Restart=on-failure
+RestartSec=2
+
+
+RuntimeDirectory=gamepad-remapd
+RuntimeDirectoryMode=0700
+
+
+# No NoNewPrivileges / ProtectSystem / PrivateTmp here on purpose: the Web UI's "Set up hiding" runs pkexec from this
+# service, and pkexec (setuid) refuses to work under NoNewPrivileges; its child also has to write /etc/udev and /etc/systemd.
+ProtectControlGroups=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target
