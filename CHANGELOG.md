@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+<<<<<<< HEAD
 - **Fix: slow stop of the daemon (24 s in a real log, minutes at a reboot)**: since Python 3.12 `Server.wait_closed()` waits for every connected client, and the Web UI process keeps a connection to the daemon open for its whole life, so the daemon could not finish stopping until the Web process had shut down (aiohttp waits for open browser streams). The control server now closes its clients itself and waits at most 3 s.
 - **Fix: noisy start of the hiding service at boot**: `/run/user/<uid>` does not exist before login, so the service failed and restarted ~7 times ("Permission denied: '/run/user/1000'"). The unit now waits for the directory first (`ExecStartPre`).
 - **Fix: a hang while stopping the daemon**: the shutdown has an 8 s watchdog (the process exits anyway), and the handover to the hiding service (`Set up hiding` in the Web UI) kills the old daemon with SIGKILL if it is still alive after 10 s instead of waiting 30 s and then starting a second daemon next to it.
@@ -10,6 +11,8 @@
 - Web UI: when the pad is read directly over USB the "Hide the original gamepad" card says there is nothing to hide instead of offering "Set up hiding" (which restarted the daemon for nothing).
 - **Outdated system files are noticed**: `gamepad-remapd install-system --check` compares the installed udev rules / modules / limits with the ones shipped in this version (exit code 1 if they differ, no root needed). `update` runs it after installing and tells you to run `install-system` (an update never touched `/etc`, so a new feature such as the direct-USB mode could lack its rule); the Web UI card "How the pad is read" shows the same hint, and `GET /api/system` has `stale_system_files`.
 - **Web UI: switch "xpad / directly over USB"** (Device tab, Linux, Xbox 360-protocol pads): saves `xinput_backend` into `daemon.json` (new API `PUT /api/system/option`, only whitelisted keys, other keys and comments are kept) and offers "Restart now" (`POST /api/system/restart`, works when the daemon is the systemd user service; otherwise it shows the command). `system_info` reports the active and the saved value. With "usb" but no access to `/dev/bus/usb/BBB/DDD` the pad was silently read through xpad: now the log warns once per node and the card shows which node is denied and what to do.
+=======
+>>>>>>> main
 - **Fix**: the `release` workflow no longer fails when the release was already created by hand on the Releases page (it uploads the files into it).
 - **Easier update**: `gamepad-remapd update` (`--check`, `--canary`, `--stable`) downloads the newest release of the channel from GitHub, installs it with the program's own pip and restarts the user service; your config is untouched. **Fix**: `--version` printed a fixed `0.1.0`; it now reads the installed package version.
 - **Fix**: "Set up hiding" in the Web UI failed with "pkexec must be setuid root" when the daemon ran as the user service: the unit had `NoNewPrivileges=yes` (which makes setuid `pkexec` refuse to work) and `ProtectSystem=strict` (the elevated child could not write `/etc`). Those sandbox options are removed from the user unit; `install-service` now also restarts a running service so the new unit takes effect.
