@@ -297,6 +297,12 @@ def cmd_install_system(args) -> int:
     if os.name != "posix":
         print(tr('install-system is Linux only'), file=sys.stderr)
         return 1
+    if args.check:                      # no root needed: only compare
+        stale = ins.stale_files()
+        for f in stale:
+            print(tr('outdated or missing: {0}', f))
+        print(tr('The system files are up to date.') if not stale else tr('Run  gamepad-remapd install-system  (asks for sudo), then replug the gamepad.'))
+        return 1 if stale else 0
     if os.geteuid() != 0:
         argv = ["install-system"] + (["--uninstall"] if args.uninstall else ["--user", args.user or getpass.getuser()])
         from .tools import setup_hide as sh
@@ -320,6 +326,24 @@ def cmd_update(args) -> int:
     """Installs the newest release into the environment the program runs from."""
     from .tools import updater
     return updater.update(channel="canary" if args.canary else "stable" if args.stable else None, check_only=args.check)
+
+
+def cmd_logs(args) -> int:
+    """The log of the daemon, wherever it runs: the system (hiding) service, else the user service. A terminal run logs to the terminal."""
+    import shutil
+    from .tools import setup_hide as sh
+    if shutil.which("journalctl") is None:
+        print(tr('journalctl not found: the log is printed to the terminal where the daemon runs.'), file=sys.stderr)
+        return 1
+    if sh.UNIT_PATH.exists():
+        cmd = ["journalctl", "-u", "gamepad-remapd.service"]
+    else:
+        cmd = ["journalctl", "--user", "-u", "gamepad-remapd.service"]
+    cmd += ["-n", str(args.lines), "--no-pager"] + ([] if args.no_follow else ["-f"])
+    try:
+        return subprocess.call(cmd)
+    except KeyboardInterrupt:
+        return 0
 
 
 def cmd_unhide(args) -> int:
@@ -466,6 +490,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     isy = sub.add_parser("install-system", help=tr('Linux: device access for your user (udev rules, uinput, group input), through sudo'))
     isy.add_argument("--user", help=tr('the user to add to the group input (default: you)'))
+    isy.add_argument("--check", action="store_true", help=tr('only say whether the installed files match this version (exit code 1 if not)'))
     isy.add_argument("--uninstall", action="store_true", help=tr('remove the files this command wrote'))
     isy.set_defaults(fn=cmd_install_system)
     isv = sub.add_parser("install-service", help=tr('Linux: start the daemon at login (systemd user service)'))
@@ -479,6 +504,11 @@ def build_parser() -> argparse.ArgumentParser:
     upc.add_argument("--canary", action="store_true", help=tr('switch to / use the rolling canary build'))
     upc.add_argument("--stable", action="store_true", help=tr('switch to / use the latest stable release'))
     up.set_defaults(fn=cmd_update)
+
+    lg = sub.add_parser("logs", help=tr('Linux: show the daemon log (system service if installed, else the user service)'))
+    lg.add_argument("-n", "--lines", type=int, default=50, help=tr('how many last lines to show'))
+    lg.add_argument("--no-follow", action="store_true", help=tr('print and exit instead of following'))
+    lg.set_defaults(fn=cmd_logs)
 
     uh = sub.add_parser("unhide", help=tr('Linux: restore permissions on the original gamepad nodes after a daemon crash'))
     uh.set_defaults(fn=cmd_unhide)

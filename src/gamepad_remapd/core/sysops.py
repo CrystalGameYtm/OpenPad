@@ -22,6 +22,24 @@ class LayoutNotFound(ValueError, NotFoundError):
     pass
 
 
+def _stale_system_files() -> List[str]:
+    if os.name != "posix":
+        return []
+    try:
+        from ..tools.install_system import stale_files
+        return stale_files()
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _usb_denied() -> List[str]:
+    try:
+        from ..input.xusb_linux import DENIED
+        return list(DENIED)
+    except Exception:  # noqa: BLE001 - not Linux
+        return []
+
+
 def system_info(cfg: DaemonConfig) -> Dict[str, Any]:
     hidden: List[str] = []
     state = default_runtime_dir() / "hidden.json"
@@ -34,8 +52,66 @@ def system_info(cfg: DaemonConfig) -> Dict[str, Any]:
     return {"platform": "windows" if os.name != "posix" else sys.platform,
             "posix": os.name == "posix", "backend": cfg.backend,
             "config_dir": str(cfg.config_dir), "devices_dir": str(cfg.devices_dir),
+            "xinput_backend": {"active": cfg.xinput_backend, "saved": saved_option(cfg, "xinput_backend", cfg.xinput_backend),
+                               "denied": _usb_denied()},
+            "stale_system_files": _stale_system_files(),
             "hidden_nodes": [str(x) for x in hidden],
             "keyboard": {"enabled": kb.enabled, "device": list(kb.device), "toggle": list(kb.toggle)}}
+
+
+# daemon.json keys the Web UI may change (key -> allowed values). Takes effect after the daemon restarts.
+EDITABLE_OPTIONS = {"xinput_backend": ("evdev", "usb")}
+
+
+def _daemon_json(cfg: DaemonConfig):
+    return cfg.config_dir / "daemon.json"
+
+
+def saved_option(cfg: DaemonConfig, key: str, default: Any) -> Any:
+    """The value in daemon.json on disk (what the next start will use), or the default."""
+    try:
+        raw = json.loads(_daemon_json(cfg).read_text(encoding="utf-8"))
+        return raw.get(key, default) if isinstance(raw, dict) else default
+    except (OSError, ValueError):
+        return default
+
+
+def set_option(cfg: DaemonConfig, key: str, value: Any) -> Dict[str, Any]:
+    """Writes one whitelisted key into daemon.json (other keys and comments stay; atomic replace)."""
+    if key not in EDITABLE_OPTIONS:
+        raise ValueError(tr('this setting cannot be changed from the Web UI: {0}', key))
+    if value not in EDITABLE_OPTIONS[key]:
+        raise ValueError(tr('{0}: one of {1}', key, ", ".join(EDITABLE_OPTIONS[key])))
+    path = _daemon_json(cfg)
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except ValueError as e:
+        raise ValueError(tr('{0}: invalid JSON: {1}', path, e)) from None
+    if not isinstance(raw, dict):
+        raise ValueError(tr('{0}: the root must be an object', path))
+    raw[key] = value
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(raw, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return {"key": key, "value": value, "restart_required": value != getattr(cfg, key, None)}
+
+
+def restart_plan(own_pid: Optional[int] = None, runner=None) -> Dict[str, Any]:
+    """How this daemon can be restarted from the page: only when it is the systemd *user* service (it comes back by itself)."""
+    import subprocess
+    runner = runner or subprocess.run
+    own_pid = os.getpid() if own_pid is None else own_pid
+    if os.name == "posix":
+        try:
+            m = runner(["systemctl", "--user", "show", "-p", "MainPID", "--value", "gamepad-remapd.service"],
+                       check=False, capture_output=True, text=True)
+            out = (getattr(m, "stdout", "") or "").strip()
+            if out.isdigit() and int(out) == own_pid:
+                return {"can": True, "argv": ["systemctl", "--user", "restart", "gamepad-remapd.service"]}
+        except OSError:
+            pass
+    return {"can": False, "hint": tr('Restart the program yourself: systemctl --user restart gamepad-remapd (or stop `serve` and start it again; with the hiding service: sudo systemctl restart gamepad-remapd)')}
 
 
 def sdl_list() -> Dict[str, Any]:

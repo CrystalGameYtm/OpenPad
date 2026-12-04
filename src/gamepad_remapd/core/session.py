@@ -113,6 +113,9 @@ class Session:
                 self.hide_state = {"requested": hide, "mode": "off", "nodes": [], "failed": []}
                 if hide:
                     self._hide_original()
+                elif self.info.backend == "xusb":      # no kernel node exists: the "disabled" warning would be misleading
+                    self.hide_state["mode"] = "n/a"
+                    log.info(tr('%s: read directly over USB — the kernel creates no gamepad node, nothing to hide'), self.id)
                 else:
                     log.info(tr('%s: hiding the original is DISABLED in the model settings of %s — SDL/games will see the original too (enable: the “Protocol” tab in the web UI)'), self.id, device_key(self.info))
                 from ..logic.outputs import output_choices, warn_for

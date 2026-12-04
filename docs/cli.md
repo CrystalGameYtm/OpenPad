@@ -25,6 +25,7 @@ Without a command the program prints the help and exits. Command output and `--h
 | Inspect | `list`, `keyboards`, `sdl-list` |
 | Bring up a new device | `autolayout`, `calibrate` |
 | Hide the original gamepad | `setup-hide`, `udev-rules`, `unhide`, `hidhide` (Windows) |
+| Setup | `install-system`, `install-service` |
 | Update | `update` |
 | Check | `check` |
 
@@ -149,6 +150,16 @@ Windows: HidHide commands that hide the original gamepad from games.
 | `--vid-pid VID:PID` | Required, hex, e.g. `054c:09cc`. |
 | `--run` | Run the commands (administrator) instead of only printing them. |
 
+## System setup (Linux)
+
+### `install-system [--user NAME] [--check] [--uninstall]`
+Device access for your user: udev rules (hidraw, uinput, direct-USB XInput pads), loading of `uinput`, real-time limits, the group `input`. Asks for `sudo` itself.
+`--check` only compares the installed files with the ones shipped in this version (no root; exit code 1 and a list if they are missing or outdated).
+Run it again after an update that changed the rules (`update` tells you).
+
+### `install-service [--no-start] [--uninstall]`
+The systemd user service that starts the daemon at login; restarts it if it is already running.
+
 ## Update
 
 ### `update [--check] [--canary | --stable]`
@@ -157,6 +168,12 @@ The channel is taken from the installed version (`…devN` = canary); `--canary`
 version exists. The config (profiles, devices) is never touched. If pip fails the installed version stays as it was. The hiding system service
 (if you set it up) keeps running the old version until `sudo systemctl restart gamepad-remapd`. A copy that is not in a private environment
 (`pip install -e .` for development) is not updated this way.
+
+## Logs
+
+### `logs [-n N] [--no-follow]`
+Shows the log of the daemon wherever it runs as a service: the system (hiding) service if it is installed, otherwise the user service
+(`journalctl [--user] -u gamepad-remapd -f`). A daemon started by hand with `serve` logs to its own terminal.
 
 ## Check
 

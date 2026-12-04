@@ -97,9 +97,11 @@ class SetupHide(unittest.TestCase):
         self.assertNotIn("Group=", unit)
         self.assertIn("AmbientCapabilities=CAP_FOWNER CAP_SYS_NICE", unit)
         self.assertIn("ExecStopPost=+/usr/bin/udevadm trigger", unit)
+        self.assertIn("ExecStart=/usr/bin/env /usr/bin/python3 -m gamepad_remapd serve", unit)   # SELinux: no direct venv exec
         self.assertNotIn("PYTHONPATH", unit)          # always the installed program, never a source tree
         self.assertNotIn("WorkingDirectory", unit)
         self.assertIn("XDG_RUNTIME_DIR=/run/user/1000", unit)
+        self.assertIn("[ ! -d /run/user/1000 ]", unit)          # waits for the login at boot
         self.assertIn(["systemctl", "enable", "--now", "gamepad-remapd.service"], cmds)
         files2, cmds2 = sh.plan([], hide, user="u", uid=1, service=False, python="py")
         self.assertNotIn(sh.UNIT_PATH, files2)
@@ -219,3 +221,17 @@ class ProtocolLanguage(unittest.TestCase):
         self.assertEqual(dict(render_protocol(desc, "en")["items"])["Connection"], "USB")
         self.assertIn("Підключення", dict(render_protocol(desc, "uk")["items"]))
         self.assertIsInstance(desc["summary"], list)          # language-neutral on the wire
+
+
+class UnitNeedsEnv(unittest.TestCase):
+    def test_detects_old_and_new_unit(self):
+        import tempfile
+        from pathlib import Path
+        from gamepad_remapd.tools import setup_hide as sh
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "u.service"
+            p.write_text("[Service]\nExecStart=/h/.venv/bin/python3 -m gamepad_remapd serve\n")
+            self.assertTrue(sh.unit_needs_env(p))
+            p.write_text(sh.unit_text("u", 1000, "/h/.venv/bin/python3"))
+            self.assertFalse(sh.unit_needs_env(p))
+            self.assertFalse(sh.unit_needs_env(Path(d) / "missing"))

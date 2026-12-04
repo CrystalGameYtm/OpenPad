@@ -114,3 +114,13 @@ class Update(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SystemFilesHint(unittest.TestCase):
+    def test_hint_when_files_are_outdated(self):
+        out = []
+        up._check_system_files(lambda cmd, check=False: SimpleNamespace(returncode=1), out.append, "/venv/bin/python")
+        self.assertIn("install-system", out[0])
+        out.clear()
+        up._check_system_files(lambda cmd, check=False: SimpleNamespace(returncode=0), out.append, "/venv/bin/python")
+        self.assertEqual(out, [])

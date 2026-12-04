@@ -33,6 +33,7 @@ class PkexecArgv(unittest.TestCase):
         a = sh.handover_argv(4321)
         self.assertEqual(a[:2], ["sh", "-c"])
         self.assertIn("kill -0 4321", a[2])
+        self.assertIn("kill -KILL 4321", a[2])          # a daemon hung in its shutdown does not stall the handover
         self.assertTrue(a[2].rstrip().endswith("systemctl start gamepad-remapd.service"))
         with self.assertRaises(ValueError):
             sh.handover_argv("1; reboot")

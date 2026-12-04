@@ -360,6 +360,18 @@ async def system_setup_hide(request):
                                                  uninstall=bool(b.get("uninstall"))))
 
 
+@routes.put("/api/system/option")
+async def system_option(request):
+    """Saves one setting of daemon.json (whitelist, see sysops.EDITABLE_OPTIONS): {"key": "xinput_backend", "value": "usb"}."""
+    b = await _body(request)
+    return web.json_response(await _rpc(request)("set_option", key=b.get("key"), value=b.get("value")))
+
+
+@routes.post("/api/system/restart")
+async def system_restart(request):
+    return web.json_response(await _rpc(request)("restart"))
+
+
 @routes.post("/api/system/udev-rules")
 async def system_udev(request):
     b = (await _body(request)) if request.can_read_body else {}

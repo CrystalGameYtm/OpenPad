@@ -53,6 +53,21 @@ def install_system(user: Optional[str], root: Path = Path("/"), runner: Callable
     return 0
 
 
+def stale_files(root: Path = Path("/")) -> List[str]:
+    """System files that are missing or differ from the ones shipped in this version of the program (after an update the
+    rules in /etc stay as they were: a new feature may need the new ones). Empty list = up to date."""
+    out = []
+    for src, dst in SYSTEM_FILES:
+        target = root / dst
+        try:
+            same = target.read_text(encoding="utf-8") == (DATA / src).read_text(encoding="utf-8")
+        except OSError:
+            same = False
+        if not same:
+            out.append("/" + dst)
+    return out
+
+
 def uninstall_system(root: Path = Path("/"), runner: Callable = subprocess.run, out=print) -> int:
     for _, dst in SYSTEM_FILES:
         t = root / dst

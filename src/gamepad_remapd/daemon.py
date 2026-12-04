@@ -72,13 +72,34 @@ async def amain(cfg: DaemonConfig, stop: Optional[asyncio.Event] = None) -> None
         await stop.wait()
     finally:
         log.info(tr('stopping…'))
-        await manager.stop()                         # release_all + destroy the uinput devices
-        await server.stop()
+        watchdog = _arm_stop_watchdog()
+        try:
+            await manager.stop()                     # release_all + destroy the uinput devices
+            await server.stop()
+        finally:
+            watchdog.cancel()
         if endpoint.startswith("unix:"):
             try:
                 os.unlink(endpoint[5:])
             except OSError:
                 pass
+
+
+STOP_TIMEOUT_S = 8.0
+
+
+def _arm_stop_watchdog(seconds: float = STOP_TIMEOUT_S, exit_fn=os._exit) -> threading.Timer:
+    """If the shutdown hangs (a USB/uinput call that never returns) the process ends anyway after `seconds`: a stuck
+    "stopping…" must not block a restart, the handover to the hiding service or a reboot (systemd would wait its whole timeout).
+    The kernel closes our descriptors: virtual devices vanish. Exit code 0: a user service with Restart=on-failure must not
+    come back by itself and fight the service that takes over."""
+    def fire() -> None:
+        log.error(tr('shutdown did not finish in %.0f s: exiting anyway'), seconds)
+        exit_fn(0)
+    t = threading.Timer(seconds, fire)
+    t.daemon = True
+    t.start()
+    return t
 
 
 def run_daemon(cfg: DaemonConfig) -> None:
