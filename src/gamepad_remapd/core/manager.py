@@ -288,8 +288,21 @@ class Manager:
                 self._backend_msg = str(e)
                 log.error("%s", e)
             found = []
+        self._warn_usb_denied()
         pads = drop_shadowed_evdev(found, lambda i: self.pick_layout(i) is not None)
         return pads + self._keyboard_infos()
+
+    def _warn_usb_denied(self) -> None:
+        """xinput_backend "usb" without access to the USB node silently falls back to xpad: say so once per node."""
+        if self.cfg.xinput_backend != "usb":
+            return
+        from ..input import xusb_linux
+        seen = getattr(self, "_usb_warned", set())
+        for node in xusb_linux.DENIED:
+            if node not in seen:
+                log.warning(tr('xinput_backend is "usb", but there is no access to {0}: the pad is read through xpad. Re-run `gamepad-remapd install-system` and replug the pad (the udev rule gives the group input access).'), node)
+                seen.add(node)
+        self._usb_warned = seen
 
     async def scan(self) -> None:
         infos = await self.loop.run_in_executor(None, self.visible_devices)

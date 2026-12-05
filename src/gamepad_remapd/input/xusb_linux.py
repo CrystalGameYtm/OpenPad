@@ -31,6 +31,10 @@ from .evdev_linux import EvdevDevice
 
 log = logging.getLogger(__name__)
 
+# USB nodes of XInput pads that the last `enumerate_xusb` could not use for lack of access (the evdev path stays in use):
+# shown by the Web UI and logged by the manager, otherwise "usb" silently behaves like "evdev".
+DENIED: List[str] = []
+
 SYS_USB = "/sys/bus/usb/devices"
 DEV_USB = "/dev/bus/usb"
 
@@ -235,6 +239,7 @@ def enumerate_xusb(sys_root: str = SYS_USB, dev_root: str = DEV_USB, *,
     path stays in use (see `enumerate_devices`).
     """
     out: List[DeviceInfo] = []
+    DENIED.clear()
     try:
         names = sorted(os.listdir(sys_root))
     except OSError:
@@ -271,6 +276,7 @@ def enumerate_xusb(sys_root: str = SYS_USB, dev_root: str = DEV_USB, *,
         node = os.path.join(dev_root, f"{bus:03d}", f"{dev:03d}")
         if not access(node, os.R_OK | os.W_OK):
             log.debug("xusb: no access to %s (udev rule?); the evdev path is used", node)
+            DENIED.append(f"{vid:04x}:{pid:04x} {node}")
             continue
         label = " ".join(x for x in (_read(os.path.join(ddir, "manufacturer")), _read(os.path.join(ddir, "product"))) if x)
         out.append(DeviceInfo(
