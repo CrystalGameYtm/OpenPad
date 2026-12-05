@@ -47,7 +47,8 @@ class SetOption(unittest.TestCase):
     def test_system_info_shows_active_and_saved(self):
         sysops.set_option(self.cfg, "xinput_backend", "usb")
         info = sysops.system_info(self.cfg)["xinput_backend"]
-        self.assertEqual(info, {"active": "evdev", "saved": "usb"})
+        self.assertEqual((info["active"], info["saved"]), ("evdev", "usb"))
+        self.assertIsInstance(info["denied"], list)
 
 
 class RestartPlan(unittest.TestCase):
@@ -72,3 +73,24 @@ class RestartPlan(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UsbDenied(unittest.TestCase):
+    """"usb" without access to the node must be visible (it silently used xpad before)."""
+
+    def test_denied_nodes_are_listed(self):
+        import os
+        from gamepad_remapd.input import xusb_linux as x
+        with tempfile.TemporaryDirectory() as t:
+            def w(rel, text):
+                p = Path(t) / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(text)
+            w("1-2:1.0/bInterfaceClass", "ff\n"); w("1-2:1.0/bInterfaceSubClass", "5d\n"); w("1-2:1.0/bInterfaceProtocol", "01\n")
+            w("1-2:1.0/bInterfaceNumber", "00\n"); w("1-2:1.0/ep_81/bEndpointAddress", "81\n"); w("1-2:1.0/ep_81/bmAttributes", "03\n")
+            w("1-2:1.0/ep_81/wMaxPacketSize", "0020\n")
+            w("1-2/idVendor", "045e\n"); w("1-2/idProduct", "028e\n"); w("1-2/busnum", "1\n"); w("1-2/devnum", "7\n")
+            self.assertEqual(x.enumerate_xusb(t, "/dev/bus/usb", access=lambda p, m: False), [])
+            self.assertEqual(x.DENIED, ["045e:028e /dev/bus/usb/001/007"])
+            self.assertEqual(len(x.enumerate_xusb(t, "/dev/bus/usb", access=lambda p, m: True)), 1)
+            self.assertEqual(x.DENIED, [])
