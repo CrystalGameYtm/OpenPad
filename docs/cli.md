@@ -169,6 +169,12 @@ version exists. The config (profiles, devices) is never touched. If pip fails th
 (if you set it up) keeps running the old version until `sudo systemctl restart gamepad-remapd`. A copy that is not in a private environment
 (`pip install -e .` for development) is not updated this way.
 
+## Pad without a driver
+
+### `usb-reattach`
+Linux. Gives XInput pads that lost their kernel driver back to `xpad`: after the daemon died while it held the pad in direct-USB mode
+(`xinput_backend: usb`) the pad has no event node until it is replugged. Harmless when nothing is wrong.
+
 ## Logs
 
 ### `logs [-n N] [--no-follow]`

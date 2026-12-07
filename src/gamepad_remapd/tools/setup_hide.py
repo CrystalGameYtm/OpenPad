@@ -38,10 +38,13 @@ def unit_text(user: str, uid: int, python: str) -> str:
         f"User={user}\nSupplementaryGroups=input\n"
         "AmbientCapabilities=CAP_FOWNER CAP_SYS_NICE\nCapabilityBoundingSet=CAP_FOWNER CAP_SYS_NICE\n"
         f"Environment=XDG_RUNTIME_DIR=/run/user/{uid}\n"
-        # at boot /run/user/<uid> does not exist until the user logs in: wait for it (quietly) instead of 7 failed starts in the log
-        f"ExecStartPre=/bin/sh -c 'i=0; while [ ! -d /run/user/{int(uid)} ] && [ $i -lt 120 ]; do i=$((i+1)); sleep 1; done'\n"
+        # at boot /run/user/<uid> does not exist until the user logs in: wait for it quietly instead of 7 failed starts in the log.
+        # No `$` in this line on purpose: systemd expands $VARIABLES in ExecStart*= itself.
+        f"ExecStartPre=-/usr/bin/timeout 120 /bin/sh -c 'until [ -d /run/user/{int(uid)} ]; do sleep 1; done'\n"
         f"ExecStart=/usr/bin/env {python} -m gamepad_remapd serve\n"
         "ExecStopPost=+/usr/bin/udevadm trigger --action=change --subsystem-match=hidraw\n"
+        # a daemon that dies hard in direct-USB mode leaves the pad without xpad: give it back (runs after ANY end of the main process)
+        f"ExecStopPost=-/usr/bin/env {python} -m gamepad_remapd usb-reattach\n"
         "Restart=always\nRestartSec=3\n\n"
         "[Install]\nWantedBy=multi-user.target\n")
 

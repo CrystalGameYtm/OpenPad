@@ -102,3 +102,10 @@ On Fedora (SELinux enforcing) systemd may not run an interpreter that is a symli
 `sudo ausearch -m avc -ts recent | tail` (`init_t … user_home_t … lnk_file`). The shipped unit starts it through `/usr/bin/env`; an older unit can be fixed with
 `sudo sed -i 's|^ExecStart=|ExecStart=/usr/bin/env |' /etc/systemd/system/gamepad-remapd.service; sudo systemctl daemon-reload; sudo systemctl restart gamepad-remapd`
 (or run "Set up hiding" again). The log of either service: `gamepad-remapd logs`.
+
+
+## The pad is dead after the daemon crashed (direct-USB mode)
+In `xinput_backend: usb` the daemon detaches `xpad`. If it dies hard, nobody gives the pad back: run `gamepad-remapd usb-reattach`
+(or replug the pad; as root: `echo 3-2:1.0 > /sys/bus/usb/drivers_probe`, with your bus-port in place of `3-2`).
+Never run two daemons at once (for example the systemd service plus `serve` by hand): they take the USB interface from each other
+every few seconds; `dmesg` then repeats `usbfs: process … did not claim interface 0 before use`. The second one now refuses to start.

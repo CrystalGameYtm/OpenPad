@@ -286,6 +286,28 @@ def enumerate_xusb(sys_root: str = SYS_USB, dev_root: str = DEV_USB, *,
     return out
 
 
+def reattach_orphans(skip: Tuple[str, ...] = (), *, sys_root: str = SYS_USB, dev_root: str = DEV_USB,
+                     fs_factory: Callable[[], "UsbFs"] = UsbFs) -> List[str]:
+    """Gives XInput pads that have NO kernel driver back to xpad. After a hard death of the daemon (SIGKILL, a crash, an OOM kill)
+    the usbfs claim is dropped by the kernel, but nobody re-binds xpad: the pad stays dead (no event node at all) until it is
+    replugged. `skip`: /dev/bus/usb nodes that something of ours is using right now. Returns the nodes that were handed back."""
+    done: List[str] = []
+    for info in enumerate_xusb(sys_root, dev_root):
+        u = info.extra["usb"]
+        if info.path in skip or os.path.exists(os.path.join(u["sysfs"], "driver")):
+            continue                                            # in use (by xpad or by us): leave it alone
+        fs = fs_factory()
+        try:
+            fs.open(info.path)
+            fs.connect(u["ifnum"])
+            done.append(info.path)
+        except OSError as e:
+            log.debug("xusb: could not reattach the kernel driver of %s: %s", info.path, e)
+        finally:
+            fs.close()
+    return done
+
+
 def evdev_node_of(info: DeviceInfo, xusb_infos: List[DeviceInfo]) -> bool:
     """True if the evdev `info` is the xpad node of one of the interfaces in `xusb_infos` (the same gamepad)."""
     sysfs = (info.extra or {}).get("sysfs")

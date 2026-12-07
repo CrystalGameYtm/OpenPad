@@ -61,10 +61,13 @@ def cmd_serve(args) -> int:
                 sh.reexec_privileged(argv)
             print(tr('WARNING: sudo and setpriv (util-linux) are required for --privileged; continuing without full hiding.'),
                   file=sys.stderr)
-    from .daemon import run_all
+    from .daemon import run_all, AlreadyRunning
     from .ipc.protocol import DaemonAlreadyRunning
     try:
         run_all(_cfg(args))
+    except AlreadyRunning as e:
+        print(str(e), file=sys.stderr)
+        return 1
     except DaemonAlreadyRunning:
         print(tr('The daemon is already running (most likely as a service), so a second one was not started.\n'
                  '  Web UI sign-in link:  gamepad-remapd link\n'
@@ -75,8 +78,13 @@ def cmd_serve(args) -> int:
 
 
 def cmd_daemon(args) -> int:
-    from .daemon import run_daemon
-    run_daemon(_cfg(args))
+    from .daemon import run_daemon, AlreadyRunning
+    from .ipc.protocol import DaemonAlreadyRunning
+    try:
+        run_daemon(_cfg(args))
+    except (AlreadyRunning, DaemonAlreadyRunning) as e:
+        print(str(e), file=sys.stderr)
+        return 1
     return 0
 
 
@@ -346,6 +354,17 @@ def cmd_logs(args) -> int:
         return 0
 
 
+def cmd_usb_reattach(args) -> int:
+    """Gives XInput pads that lost their kernel driver (the daemon died while it held them) back to xpad."""
+    from .input.xusb_linux import reattach_orphans
+    done = reattach_orphans()
+    for node in done:
+        print(tr('{0}: handed back to xpad', node))
+    if not done:
+        print(tr('Nothing to do: every XInput pad has a driver (or there is no access to its USB node).'))
+    return 0
+
+
 def cmd_unhide(args) -> int:
     """Gives back permissions to nodes hidden by the daemon (after a crash). Without permissions — a hint about udevadm trigger."""
     from .config import default_runtime_dir
@@ -509,6 +528,9 @@ def build_parser() -> argparse.ArgumentParser:
     lg.add_argument("-n", "--lines", type=int, default=50, help=tr('how many last lines to show'))
     lg.add_argument("--no-follow", action="store_true", help=tr('print and exit instead of following'))
     lg.set_defaults(fn=cmd_logs)
+
+    ur = sub.add_parser("usb-reattach", help=tr('Linux: give XInput pads without a driver back to xpad (after the daemon died)'))
+    ur.set_defaults(fn=cmd_usb_reattach)
 
     uh = sub.add_parser("unhide", help=tr('Linux: restore permissions on the original gamepad nodes after a daemon crash'))
     uh.set_defaults(fn=cmd_unhide)

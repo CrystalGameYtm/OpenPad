@@ -101,7 +101,11 @@ class SetupHide(unittest.TestCase):
         self.assertNotIn("PYTHONPATH", unit)          # always the installed program, never a source tree
         self.assertNotIn("WorkingDirectory", unit)
         self.assertIn("XDG_RUNTIME_DIR=/run/user/1000", unit)
-        self.assertIn("[ ! -d /run/user/1000 ]", unit)          # waits for the login at boot
+        self.assertIn("[ -d /run/user/1000 ]", unit)            # waits for the login at boot
+        for line in unit.splitlines():
+            if line.startswith("Exec"):
+                self.assertNotIn("$", line)                       # systemd would expand it
+        self.assertIn("usb-reattach", unit)
         self.assertIn(["systemctl", "enable", "--now", "gamepad-remapd.service"], cmds)
         files2, cmds2 = sh.plan([], hide, user="u", uid=1, service=False, python="py")
         self.assertNotIn(sh.UNIT_PATH, files2)
