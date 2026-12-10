@@ -138,6 +138,8 @@ Send `X-Lang: <code>` (REST) or `?lang=<code>` (WebSocket) to receive texts in t
 | `POST /api/system/sdl-list` | | `sdl_list` |
 | `POST /api/system/unhide` | | `unhide` |
 | `POST /api/system/setup-hide` | `{vid, pid, uninstall}` | `setup_hide` |
+| `PUT /api/system/option` | `{key, value}` (whitelist: `xinput_backend` = `evdev` / `usb`) | `set_option` |
+| `POST /api/system/restart` | — | `restart` |
 | `POST /api/system/udev-rules` | `{"vid_pid": [], "hide": [], "group": null}` | `udev_rules` |
 | `GET /api/system/keyboards` | | `keyboards` |
 | `POST /api/system/hidhide` | `{"vid": "054c", "pid": "09cc"}` | `hidhide` |

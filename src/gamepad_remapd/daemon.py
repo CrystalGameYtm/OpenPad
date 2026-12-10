@@ -13,6 +13,7 @@ import logging
 import multiprocessing
 import os
 import signal
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -72,8 +73,12 @@ async def amain(cfg: DaemonConfig, stop: Optional[asyncio.Event] = None) -> None
         await stop.wait()
     finally:
         log.info(tr('stopping…'))
-        await manager.stop()                         # release_all + destroy the uinput devices
-        await server.stop()
+        watchdog = _arm_stop_watchdog()
+        try:
+            await manager.stop()                     # release_all + destroy the uinput devices
+            await server.stop()
+        finally:
+            watchdog.cancel()
         if endpoint.startswith("unix:"):
             try:
                 os.unlink(endpoint[5:])
@@ -81,8 +86,76 @@ async def amain(cfg: DaemonConfig, stop: Optional[asyncio.Event] = None) -> None
                 pass
 
 
+class AlreadyRunning(RuntimeError):
+    pass
+
+
+_LOCK_FH = None
+
+
+def _lock_path() -> Path:
+    """One lock per user, in /dev/shm: it survives a logout (unlike /run/user/<uid>, which logind wipes when the last session
+    ends: a daemon that lives on as a system service then loses its socket AND its lock file, and a second daemon starts
+    without noticing)."""
+    shm = Path("/dev/shm")
+    base = shm if shm.is_dir() and os.access(shm, os.W_OK) else Path(tempfile.gettempdir())
+    return base / f"gamepad-remapd-{os.getuid()}.lock"
+
+
+def acquire_single_instance(cfg: DaemonConfig, path: Optional[Path] = None):
+    """Only ONE daemon per user. Two of them (say, the hiding systemd service and a `serve` started by hand) both detach the
+    kernel driver and claim the same USB interface, which kicks the other one out ("Cannot send after transport endpoint
+    shutdown", "usbfs: process ... did not claim interface 0 before use" in dmesg) every few seconds, forever. The lock is
+    an flock: the kernel drops it when the process dies, so it can never be stale. Not used with a TCP endpoint (Windows)."""
+    global _LOCK_FH
+    if _LOCK_FH is not None or os.name != "posix" or not cfg.endpoint().startswith("unix:"):
+        return None
+    import fcntl
+    path = path or _lock_path()
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    if os.fstat(fd).st_uid != os.geteuid():                 # somebody else's file in a shared directory: do not trust it
+        os.close(fd)
+        raise PermissionError(tr('{0} belongs to another user: refusing to use it', str(path)))
+    fh = os.fdopen(fd, "r+")
+    try:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.seek(0)
+        pid = fh.read().strip()
+        fh.close()
+        raise AlreadyRunning(tr('another gamepad-remapd is already running (pid {0}). Stop it first: '
+                                'sudo systemctl stop gamepad-remapd; systemctl --user stop gamepad-remapd; or close the other terminal',
+                                pid or "?")) from None
+    fh.seek(0)
+    fh.truncate()
+    fh.write(str(os.getpid()))
+    fh.flush()
+    _LOCK_FH = fh
+    return fh
+
+
+STOP_TIMEOUT_S = 8.0
+
+
+def _arm_stop_watchdog(seconds: float = STOP_TIMEOUT_S, exit_fn=os._exit) -> threading.Timer:
+    """If the shutdown hangs (a USB/uinput call that never returns) the process ends anyway after `seconds`: a stuck
+    "stopping…" must not block a restart, the handover to the hiding service or a reboot (systemd would wait its whole timeout).
+    The kernel closes our descriptors: virtual devices vanish. Exit code 0: a user service with Restart=on-failure must not
+    come back by itself and fight the service that takes over."""
+    def fire() -> None:
+        log.error(tr('shutdown did not finish in %.0f s: exiting anyway'), seconds)
+        exit_fn(0)
+    t = threading.Timer(seconds, fire)
+    t.daemon = True
+    t.start()
+    return t
+
+
 def run_daemon(cfg: DaemonConfig) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s daemon %(levelname)s %(message)s")
+    import faulthandler
+    faulthandler.enable()                           # a crash in native code (libusb, hidapi) leaves the stacks of all threads in the log
+    acquire_single_instance(cfg)                    # raises AlreadyRunning (cli prints it) before anything touches the devices
     try:
         asyncio.run(amain(cfg))
     except KeyboardInterrupt:
@@ -112,6 +185,7 @@ def run_all(cfg: DaemonConfig) -> None:
     spawn (not fork): the child does not inherit the daemon's threads/descriptors and
     works the same on Windows. A crash of the Web process does not affect the daemon.
     """
+    acquire_single_instance(cfg)                    # before the Web process: otherwise a second instance fights for the port too
     proc = None
     if cfg.web_enabled:
         try:

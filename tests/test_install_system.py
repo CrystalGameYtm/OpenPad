@@ -105,6 +105,18 @@ class AlreadyRunning(unittest.TestCase):
                 mock.patch.object(cli, "_maybe_regroup", return_value=None), \
                 mock.patch.object(cli, "_cfg", return_value=None), contextlib.redirect_stderr(err):
             rc = cli.cmd_serve(SimpleNamespace(privileged=False))
-        self.assertEqual(rc, 1)
+        self.assertEqual(rc, cli.EXIT_ALREADY_RUNNING)
         self.assertIn("gamepad-remapd link", err.getvalue())
         self.assertIn("systemctl --user stop gamepad-remapd", err.getvalue())
+
+
+class StaleFiles(unittest.TestCase):
+    def test_missing_outdated_and_current(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            self.assertEqual(len(ins.stale_files(root)), len(ins.SYSTEM_FILES))      # nothing installed
+            ins.install_system(None, root=root, runner=lambda *a, **k: SimpleNamespace(returncode=0), out=lambda *_: None)
+            self.assertEqual(ins.stale_files(root), [])
+            rules = root / ins.SYSTEM_FILES[0][1]
+            rules.write_text("# old version\n")
+            self.assertEqual(ins.stale_files(root), ["/" + ins.SYSTEM_FILES[0][1]])

@@ -29,6 +29,8 @@ F_HIDRAW = RULES_DIR / "71-gamepad-remapd-hide-hidraw.rules"
 
 
 def unit_text(user: str, uid: int, python: str) -> str:
+    # `/usr/bin/env` in front on purpose: with SELinux enforcing (Fedora) systemd (init_t) may not read/follow a venv symlink
+    # that lives in the home directory (user_home_t) -> status=203/EXEC. env is in /usr/bin, and runs the interpreter itself.
     return (
         "[Unit]\nDescription=gamepad-remapd (gamepad remapper)\nAfter=systemd-udevd.service\n"
         "StartLimitIntervalSec=0\n\n"
@@ -36,9 +38,15 @@ def unit_text(user: str, uid: int, python: str) -> str:
         f"User={user}\nSupplementaryGroups=input\n"
         "AmbientCapabilities=CAP_FOWNER CAP_SYS_NICE\nCapabilityBoundingSet=CAP_FOWNER CAP_SYS_NICE\n"
         f"Environment=XDG_RUNTIME_DIR=/run/user/{uid}\n"
-        f"ExecStart={python} -m gamepad_remapd serve\n"
+        # at boot /run/user/<uid> does not exist until the user logs in: wait for it quietly instead of 7 failed starts in the log.
+        # No `$` in this line on purpose: systemd expands $VARIABLES in ExecStart*= itself.
+        f"ExecStartPre=-/usr/bin/timeout 120 /bin/sh -c 'until [ -d /run/user/{int(uid)} ]; do sleep 1; done'\n"
+        f"ExecStart=/usr/bin/env {python} -m gamepad_remapd serve\n"
         "ExecStopPost=+/usr/bin/udevadm trigger --action=change --subsystem-match=hidraw\n"
-        "Restart=always\nRestartSec=3\n\n"
+        # a daemon that dies hard in direct-USB mode leaves the pad without xpad: give it back (runs after ANY end of the main process)
+        f"ExecStopPost=-/usr/bin/env {python} -m gamepad_remapd usb-reattach\n"
+        "Restart=always\nRestartSec=3\n"
+        "RestartPreventExitStatus=3\n\n"           # 3 = another daemon already runs: do not respawn in a loop (it was 377 times)
         "[Install]\nWantedBy=multi-user.target\n")
 
 
@@ -57,11 +65,25 @@ def plan(pairs: Sequence[Tuple[str, Optional[str], str]], hide: Sequence[Tuple[s
     return files, cmds
 
 
+def unit_needs_env(path: Path = UNIT_PATH) -> bool:
+    """True if the installed system unit starts the interpreter directly (no `/usr/bin/env`): fails under SELinux when the venv is in $HOME."""
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if line.startswith("ExecStart="):
+                return not line[len("ExecStart="):].lstrip().startswith("/usr/bin/env ")
+    except OSError:
+        pass
+    return False
+
+
 def handover_argv(pid: int) -> List[str]:
     """A detached command (run as root): wait until the process `pid` (the old unprivileged daemon) exits, then start the service,
-    so the two never fight over the port and the devices."""
+    so the two never fight over the port and the devices. A daemon that is still alive after 10 s is hung in its shutdown:
+    it is killed (SIGKILL) so the handover can never stall for minutes and never ends with two daemons."""
     pid = int(pid)                       # (a non-number raises ValueError: nothing is ever interpolated into the shell)
-    script = f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 30 ]; do i=$((i+1)); sleep 1; done; systemctl start gamepad-remapd.service"
+    script = (f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 10 ]; do i=$((i+1)); sleep 1; done; "
+              f"if kill -0 {pid} 2>/dev/null; then kill -KILL {pid} 2>/dev/null; sleep 1; fi; "
+              "systemctl start gamepad-remapd.service")
     return ["sh", "-c", script]
 
 

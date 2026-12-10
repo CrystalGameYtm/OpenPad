@@ -41,6 +41,7 @@ class ControlServer:
         self.endpoint = endpoint
         self.token = token                         # None => no authentication needed (unix socket)
         self._server: Optional[asyncio.AbstractServer] = None
+        self._writers: set = set()                 # open client connections (closed on stop, see stop())
         self._handlers: Dict[str, Callable[[dict], Awaitable[Any]]] = {
             "ping": self._ping, "devices": self._devices, "rescan": self._rescan,
             "layouts": self._layouts, "layout": self._layout,
@@ -51,7 +52,7 @@ class ControlServer:
             "patch_profile": self._patch_profile, "calibrate_gyro": self._calibrate_gyro,
             "stats": self._stats, "stats_reset": self._stats_reset,
             "sniff": self._sniff,
-            "system_info": self._system_info, "sdl_list": self._sdl_list, "unhide": self._unhide, "setup_hide": self._setup_hide,
+            "system_info": self._system_info, "sdl_list": self._sdl_list, "unhide": self._unhide, "setup_hide": self._setup_hide, "set_option": self._set_option, "restart": self._restart,
             "udev_rules": self._udev_rules, "keyboards": self._keyboards, "hidhide": self._hidhide,
             "check_profile": self._check_profile, "autolayout": self._autolayout, "rumble": self._rumble,
         }
@@ -63,13 +64,25 @@ class ControlServer:
     async def stop(self) -> None:
         if self._server is not None:
             self._server.close()
-            await self._server.wait_closed()
+            # Python 3.12+: wait_closed() waits until EVERY client has disconnected. The Web UI process keeps one connection
+            # open for its whole life, so a stop could take as long as the Web process needs to shut down (tens of seconds
+            # with a browser tab open). We close the clients ourselves and never wait for longer than 3 s.
+            for w in list(self._writers):
+                try:
+                    w.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                await asyncio.wait_for(self._server.wait_closed(), 3.0)
+            except asyncio.TimeoutError:
+                log.warning(tr('control clients did not disconnect in time: continuing the shutdown'))
 
     # ===================================================================
     
     # ===================================================================
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         authed = self.token is None
+        self._writers.add(writer)
 
         def send(obj: dict) -> None:
             if not writer.is_closing():
@@ -134,6 +147,7 @@ class ControlServer:
             pass
         finally:
             self.m.unsubscribe(on_event)
+            self._writers.discard(writer)
             try:
                 writer.close()
             except Exception:  # noqa: BLE001
@@ -241,6 +255,19 @@ class ControlServer:
             log.info(tr('Hiding is set up: this daemon exits so that the systemd service takes over'))
             asyncio.get_running_loop().call_later(2.0, os.kill, os.getpid(), signal.SIGTERM)
         return res
+
+    async def _set_option(self, p: dict) -> dict:
+        return await asyncio.to_thread(sysops.set_option, self.m.cfg, str(p.get("key") or ""), p.get("value"))
+
+    async def _restart(self, p: dict) -> dict:
+        plan = await asyncio.to_thread(sysops.restart_plan)
+        if not plan["can"]:
+            return {"restarting": False, "hint": plan["hint"]}
+        import subprocess
+        log.info(tr('Restart requested from the Web UI'))
+        asyncio.get_running_loop().call_later(
+            1.0, lambda: subprocess.Popen(plan["argv"], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        return {"restarting": True}
 
     async def _udev_rules(self, p: dict) -> dict:
         return sysops.udev_rules(self.m.all_layouts(), list(p.get("vid_pid") or []),

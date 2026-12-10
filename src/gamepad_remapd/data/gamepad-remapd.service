@@ -5,6 +5,8 @@
 [Unit]
 Description=Gamepad remapper (hidraw -> uinput) + Web UI
 After=graphical-session.target
+# When the system (hiding) service is installed it is the one that runs: two daemons on one pad kick each other out.
+ConditionPathExists=!/etc/systemd/system/gamepad-remapd.service
 
 [Service]
 Type=simple
@@ -12,6 +14,7 @@ Type=simple
 ExecStart={exe} serve
 Restart=on-failure
 RestartSec=2
+RestartPreventExitStatus=3
 
 
 RuntimeDirectory=gamepad-remapd

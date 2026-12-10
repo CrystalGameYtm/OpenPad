@@ -106,17 +106,48 @@ def update(channel: Optional[str] = None, check_only: bool = False, fetch: Calla
                 return 1
             out(tr('(the optional speed-up package could not be installed, continuing without it)'))
     out(tr('Updated to {0}.', version))
+    _check_system_files(runner, out, python)
     _restart(runner, out)
     return 0
+
+
+def _check_system_files(runner: Callable, out, python: str) -> None:
+    """The new version may ship newer udev rules etc.; they are only installed by `install-system` (needs sudo)."""
+    if os.name != "posix":
+        return
+    try:
+        r = runner([python, "-m", "gamepad_remapd", "install-system", "--check"], check=False)
+    except OSError:
+        return
+    if getattr(r, "returncode", 0) == 1:
+        out(tr('The system files (udev rules, ...) are outdated: run  gamepad-remapd install-system  and replug the gamepad.'))
+
+
+def _refresh_user_unit(runner: Callable, out) -> None:
+    """An installed user unit is a copy: bring it up to date with the packaged one (it changed more than once)."""
+    from . import install_system as ins
+    path = ins.user_unit_path()
+    try:
+        if path.exists() and path.read_text(encoding="utf-8") != ins.unit_text():
+            path.write_text(ins.unit_text(), encoding="utf-8")
+            runner(["systemctl", "--user", "daemon-reload"], check=False)
+            out(tr('The user service file was updated.'))
+    except OSError as e:
+        out(tr('Could not update the user service file: {0}', e))
 
 
 def _restart(runner: Callable, out) -> None:
     if os.name != "posix":
         out(tr('Restart the program to use the new version.'))
         return
+    _refresh_user_unit(runner, out)
     r = runner(["systemctl", "--user", "try-restart", "gamepad-remapd.service"], check=False)
     if getattr(r, "returncode", 1) == 0:
         out(tr('The user service was restarted (if it was running).'))
     if Path("/etc/systemd/system/gamepad-remapd.service").exists():
-        out(tr('The hiding service runs the old version until you restart it:  sudo systemctl restart gamepad-remapd'))
+        from . import setup_hide
+        if setup_hide.unit_needs_env():
+            out(tr('The hiding service file is outdated (it can fail to start under SELinux). Fix:  sudo sed -i \'s|^ExecStart=|ExecStart=/usr/bin/env |\' /etc/systemd/system/gamepad-remapd.service && sudo systemctl daemon-reload && sudo systemctl restart gamepad-remapd'))
+        else:
+            out(tr('The hiding service runs the old version until you restart it:  sudo systemctl restart gamepad-remapd'))
     out(tr('If the program runs in a terminal, stop it (Ctrl+C) and start it again.'))

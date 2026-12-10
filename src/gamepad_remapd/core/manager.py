@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -67,6 +68,7 @@ class Manager:
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self._tasks: List[asyncio.Task] = []
         self._stopping = False
+        self.on_fatal: Optional[Callable[[], None]] = None      # the daemon sets it: a dead core loop ends the process
 
     # ===================================================================
     
@@ -95,9 +97,34 @@ class Manager:
     async def start(self) -> None:
         self.loop = asyncio.get_running_loop()
         self._restore_hidden()
+        self._reattach_orphans()
         await self.scan()
         self._tasks = [asyncio.create_task(self._scan_loop(), name="scan"),
                        asyncio.create_task(self._tick_loop(), name="tick")]
+        for t in self._tasks:
+            t.add_done_callback(self._core_task_done)
+
+    def _core_task_done(self, task: "asyncio.Task") -> None:
+        """A core loop (device scan, live view) that ends by itself leaves a "zombie": the process is alive, the Web UI answers,
+        but pads are no longer noticed. Better to say so loudly and exit (systemd restarts the service) than to limp on."""
+        if self._stopping or task.cancelled():
+            return
+        exc = task.exception()
+        log.critical(tr('core task %r ended unexpectedly: %r — exiting'), task.get_name(), exc, exc_info=exc)
+        if self.on_fatal is not None:
+            self.on_fatal()
+
+    def _reattach_orphans(self) -> None:
+        """A previous daemon that died hard left an XInput pad without any driver: hand it back to xpad (only when we read
+        through xpad ourselves: in "usb" mode the pad is taken again right away anyway)."""
+        if self._enumerate is not _default_enumerate or self.cfg.xinput_backend == "usb" or os.name != "posix":
+            return
+        try:
+            from ..input.xusb_linux import reattach_orphans
+            for node in reattach_orphans():
+                log.info(tr('%s: the pad had no kernel driver (the previous daemon died?): handed back to xpad'), node)
+        except Exception as e:  # noqa: BLE001
+            log.debug("reattach_orphans: %s", e)
 
     def _restore_hidden(self) -> None:
         """After a crash of the previous run, nodes may have stayed hidden: restore their permissions."""
@@ -139,20 +166,26 @@ class Manager:
         """Live state for the Web UI: ~ui_hz frames/s, only changed items; stats once per second."""
         period = 1.0 / max(1, self.cfg.ui_hz)
         next_stats = time.monotonic() + 1.0
+        last_err = 0.0
         while True:
             await asyncio.sleep(period)
-            if self._wants("state"):
-                for s in list(self.sessions.values()):
-                    snap = s.snapshot()
-                    if snap != s._last_snap:
-                        s._last_snap = snap
-                        self.emit({"event": "state", **snap})
-            now = time.monotonic()
-            if now >= next_stats:
-                next_stats = now + 1.0
-                if self._wants("stats"):
-                    self.emit({"event": "stats",
-                               "stats": {sid: s.stats() for sid, s in self.sessions.items()}})
+            try:
+                if self._wants("state"):
+                    for s in list(self.sessions.values()):
+                        snap = s.snapshot()
+                        if snap != s._last_snap:
+                            s._last_snap = snap
+                            self.emit({"event": "state", **snap})
+                now = time.monotonic()
+                if now >= next_stats:
+                    next_stats = now + 1.0
+                    if self._wants("stats"):
+                        self.emit({"event": "stats",
+                                   "stats": {sid: s.stats() for sid, s in self.sessions.items()}})
+            except Exception:  # noqa: BLE001      # the live view of the Web UI must never stop the loop
+                if time.monotonic() - last_err > 10.0:
+                    last_err = time.monotonic()
+                    log.exception(tr('live state update failed (will keep trying)'))
 
     # ===================================================================
     
@@ -288,8 +321,21 @@ class Manager:
                 self._backend_msg = str(e)
                 log.error("%s", e)
             found = []
+        self._warn_usb_denied()
         pads = drop_shadowed_evdev(found, lambda i: self.pick_layout(i) is not None)
         return pads + self._keyboard_infos()
+
+    def _warn_usb_denied(self) -> None:
+        """xinput_backend "usb" without access to the USB node silently falls back to xpad: say so once per node."""
+        if self.cfg.xinput_backend != "usb":
+            return
+        from ..input import xusb_linux
+        seen = getattr(self, "_usb_warned", set())
+        for node in xusb_linux.DENIED:
+            if node not in seen:
+                log.warning(tr('xinput_backend is "usb", but there is no access to {0}: the pad is read through xpad. Re-run `gamepad-remapd install-system` and replug the pad (the udev rule gives the group input access).'), node)
+                seen.add(node)
+        self._usb_warned = seen
 
     async def scan(self) -> None:
         infos = await self.loop.run_in_executor(None, self.visible_devices)
@@ -381,9 +427,13 @@ class Manager:
     async def _reap(self, s: Session) -> None:
         if self.sessions.get(s.id) is s:
             del self.sessions[s.id]
-            s.stop()          
-            self.failed[s.id] = (time.monotonic(), s.error or tr('finished'))
-            self.emit({"event": "devices", "devices": self.list_devices()})
+            try:
+                s.stop()
+            except Exception:  # noqa: BLE001
+                log.exception(tr('%s: error while stopping the session'), s.id)
+            finally:
+                self.failed[s.id] = (time.monotonic(), s.error or tr('finished'))
+                self.emit({"event": "devices", "devices": self.list_devices()})
 
     # ===================================================================
     # API FOR THE CONTROL SERVER

@@ -113,6 +113,9 @@ class Session:
                 self.hide_state = {"requested": hide, "mode": "off", "nodes": [], "failed": []}
                 if hide:
                     self._hide_original()
+                elif self.info.backend == "xusb":      # no kernel node exists: the "disabled" warning would be misleading
+                    self.hide_state["mode"] = "n/a"
+                    log.info(tr('%s: read directly over USB — the kernel creates no gamepad node, nothing to hide'), self.id)
                 else:
                     log.info(tr('%s: hiding the original is DISABLED in the model settings of %s — SDL/games will see the original too (enable: the “Protocol” tab in the web UI)'), self.id, device_key(self.info))
                 from ..logic.outputs import output_choices, warn_for
@@ -180,7 +183,10 @@ class Session:
         """Stops the reader, releases all buttons and destroys the virtual device."""
         self._running = False
         if self.dev is not None:
-            self.dev.wake()                         
+            try:
+                self.dev.wake()
+            except Exception:  # noqa: BLE001
+                log.debug("wake failed", exc_info=True)
         t = self._thread
         if t is not None and t is not threading.current_thread():
             t.join(timeout=2.0)
@@ -193,7 +199,10 @@ class Session:
         except Exception:  # noqa: BLE001
             pass
         if self._hider is not None:
-            self._hider.release()                   
+            try:
+                self._hider.release()
+            except Exception:  # noqa: BLE001      # MUST NOT skip the close() below: an open device keeps the USB interface
+                log.warning(tr('%s: could not restore the hidden original'), self.id, exc_info=True)   # claimed, xpad never comes back
             self._hider = None
         for obj in (self.out, self.dev):
             try:

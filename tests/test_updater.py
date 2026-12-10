@@ -114,3 +114,34 @@ class Update(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SystemFilesHint(unittest.TestCase):
+    def test_hint_when_files_are_outdated(self):
+        out = []
+        up._check_system_files(lambda cmd, check=False: SimpleNamespace(returncode=1), out.append, "/venv/bin/python")
+        self.assertIn("install-system", out[0])
+        out.clear()
+        up._check_system_files(lambda cmd, check=False: SimpleNamespace(returncode=0), out.append, "/venv/bin/python")
+        self.assertEqual(out, [])
+
+
+class RefreshUserUnit(unittest.TestCase):
+    def test_outdated_user_unit_is_rewritten(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        from gamepad_remapd.tools import install_system as ins, updater
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "gamepad-remapd.service"
+            p.write_text("[Service]\nExecStart=old\n")
+            calls, msgs = [], []
+            with mock.patch.object(ins, "user_unit_path", return_value=p):
+                updater._refresh_user_unit(lambda *a, **k: calls.append(a[0]), msgs.append)
+            self.assertEqual(p.read_text(), ins.unit_text())
+            self.assertIn(["systemctl", "--user", "daemon-reload"], calls)
+            self.assertTrue(msgs)
+            with mock.patch.object(ins, "user_unit_path", return_value=p):    # already current: silent
+                calls.clear(); msgs.clear()
+                updater._refresh_user_unit(lambda *a, **k: calls.append(a[0]), msgs.append)
+            self.assertEqual((calls, msgs), ([], []))

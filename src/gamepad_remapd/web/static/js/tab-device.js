@@ -73,6 +73,7 @@ export function renderDevice(p, d) {
       win ? h('p', { class: 'muted' }, tx('dev.win_hide_a'),
         h('code', {}, 'python -m gamepad_remapd hidhide'), tx('dev.win_hide_b'))
         : (hs && (hs.mode === 'hidden' || hs.mode === 'partial')) ? null
+        : d.backend === 'xusb' ? h('p', { class: 'muted' }, tx('dev.hs_usb'))
         : h('div', { class: 'muted' },
           h('p', {}, h('button', { class: 'primary', onclick: guard(() => runSetupHide(d.vid, d.pid, false)) }, tx('hide.setup_btn')),
             ' ', h('small', { class: 'muted' }, tx('hide.setup_help'))),
@@ -80,7 +81,37 @@ export function renderDevice(p, d) {
           h('p', {}, h('code', {}, `gamepad-remapd setup-hide --hide ${vp} --service`)),
           h('p', {}, tx('dev.once_a'), h('code', {}, 'python3 -m gamepad_remapd serve --privileged'), tx('dev.once_b'), h('code', {}, 'gamepad-remapd sdl-list'), tx('dev.once_c'), h('code', {}, 'gamepad-remapd setup-hide --uninstall'))));
   }
-  p.replaceChildren(info, choice, outCard, hideCard, d.open ? rumbleCard(d) : null, layoutCard(d));
+  p.replaceChildren(info, choice, xinputCard(d), outCard, hideCard, d.open ? rumbleCard(d) : null, layoutCard(d));
+}
+
+/* Linux, Xbox 360-protocol pads: read through the kernel xpad driver or directly over USB (daemon.json "xinput_backend"). */
+function xinputCard(d) {
+  if (!['evdev', 'xusb'].includes(d.backend) || (S.sys && S.sys.posix === false)) return null;
+  const box = h('div', { class: 'card' });
+  const draw = async () => {
+    let info, stale = [];
+    try { const sys = await api('GET', '/api/system'); info = sys.xinput_backend; stale = sys.stale_system_files || []; } catch { return; }
+    if (!info) return;
+    const label = m => tx(m === 'usb' ? 'dev.xin_usb' : 'dev.xin_evdev');
+    const row = (m, note) => h('label', { class: 'modeopt' },
+      h('input', { type: 'radio', name: 'xin-mode', value: m, checked: m === info.saved,
+        onchange: guard(async () => { await api('PUT', '/api/system/option', { key: 'xinput_backend', value: m }); draw(); }) }),
+      h('span', {}, h('b', {}, label(m)), h('small', { class: 'muted' }, tx(note))));
+    box.replaceChildren(h('h2', {}, tx('dev.xin_h')), h('p', { class: 'muted' }, tx('dev.xin_help')),
+      row('evdev', 'dev.xin_evdev_note'), row('usb', 'dev.xin_usb_note'),
+      info.saved === 'usb' && stale.length ? h('p', { class: 'warn' }, tx('dev.xin_stale'), ' ', h('code', {}, 'gamepad-remapd install-system')) : null,
+      info.active === 'usb' && (info.denied || []).length
+        ? h('p', { class: 'warn' }, tx('dev.xin_denied'), ' ', h('code', {}, info.denied.join(', '))) : null,
+      info.saved !== info.active ? h('p', { class: 'warn' }, tx('dev.xin_restart_needed', { mode: label(info.saved) }), ' ',
+        h('button', { class: 'primary', onclick: guard(async () => {
+          const r = await api('POST', '/api/system/restart');
+          if (!r.restarting) { toast(`${tx('dev.xin_restart_manual')}\n${r.hint || ''}`, true); return; }
+          toast(tx('dev.xin_restarting'));
+          setTimeout(() => location.reload(), 6000);
+        }) }, tx('dev.xin_restart_btn'))) : null);
+  };
+  draw();
+  return box;
 }
 
 function rumbleCard(d) {

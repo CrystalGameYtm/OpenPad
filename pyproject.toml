@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gamepad-remapd"
-version = "0.2.0"
+version = "0.2.1"
 description = "Async gamepad remapper (hidraw/hidapi -> uinput/ViGEm) with a Web UI and processing latency < 1.5 ms"
 readme = "README.md"
 requires-python = ">=3.11"

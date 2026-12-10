@@ -31,6 +31,10 @@ from .evdev_linux import EvdevDevice
 
 log = logging.getLogger(__name__)
 
+# USB nodes of XInput pads that the last `enumerate_xusb` could not use for lack of access (the evdev path stays in use):
+# shown by the Web UI and logged by the manager, otherwise "usb" silently behaves like "evdev".
+DENIED: List[str] = []
+
 SYS_USB = "/sys/bus/usb/devices"
 DEV_USB = "/dev/bus/usb"
 
@@ -235,6 +239,7 @@ def enumerate_xusb(sys_root: str = SYS_USB, dev_root: str = DEV_USB, *,
     path stays in use (see `enumerate_devices`).
     """
     out: List[DeviceInfo] = []
+    DENIED.clear()
     try:
         names = sorted(os.listdir(sys_root))
     except OSError:
@@ -271,6 +276,7 @@ def enumerate_xusb(sys_root: str = SYS_USB, dev_root: str = DEV_USB, *,
         node = os.path.join(dev_root, f"{bus:03d}", f"{dev:03d}")
         if not access(node, os.R_OK | os.W_OK):
             log.debug("xusb: no access to %s (udev rule?); the evdev path is used", node)
+            DENIED.append(f"{vid:04x}:{pid:04x} {node}")
             continue
         label = " ".join(x for x in (_read(os.path.join(ddir, "manufacturer")), _read(os.path.join(ddir, "product"))) if x)
         out.append(DeviceInfo(
@@ -278,6 +284,28 @@ def enumerate_xusb(sys_root: str = SYS_USB, dev_root: str = DEV_USB, *,
             extra={"keys": list(XPAD_KEYS), "abs": dict(XPAD_ABS), "range_known": True,
                    "usb": {"ifnum": ifnum, "ep_in": ep_in, "in_size": in_size, "ep_out": ep_out, "sysfs": os.path.realpath(idir)}}))
     return out
+
+
+def reattach_orphans(skip: Tuple[str, ...] = (), *, sys_root: str = SYS_USB, dev_root: str = DEV_USB,
+                     fs_factory: Callable[[], "UsbFs"] = UsbFs) -> List[str]:
+    """Gives XInput pads that have NO kernel driver back to xpad. After a hard death of the daemon (SIGKILL, a crash, an OOM kill)
+    the usbfs claim is dropped by the kernel, but nobody re-binds xpad: the pad stays dead (no event node at all) until it is
+    replugged. `skip`: /dev/bus/usb nodes that something of ours is using right now. Returns the nodes that were handed back."""
+    done: List[str] = []
+    for info in enumerate_xusb(sys_root, dev_root):
+        u = info.extra["usb"]
+        if info.path in skip or os.path.exists(os.path.join(u["sysfs"], "driver")):
+            continue                                            # in use (by xpad or by us): leave it alone
+        fs = fs_factory()
+        try:
+            fs.open(info.path)
+            fs.connect(u["ifnum"])
+            done.append(info.path)
+        except OSError as e:
+            log.debug("xusb: could not reattach the kernel driver of %s: %s", info.path, e)
+        finally:
+            fs.close()
+    return done
 
 
 def evdev_node_of(info: DeviceInfo, xusb_infos: List[DeviceInfo]) -> bool:

@@ -37,7 +37,7 @@ If `serve` restarts itself through `sudo` and mentions a group: that is the old 
 
 ## XInput pad stops responding (xpad)
 
-The kernel `xpad` driver sometimes hangs after a replug or receiver glitch; only a reboot or `modprobe -r xpad` helps. Bypass it: set `"xinput_backend": "usb"` in `daemon.json`, install the udev rules (`gamepad-remapd install-system` (asks for sudo)) and replug the pad. The daemon then talks to the pad over USB itself and gives `xpad` the device back on close (`gamepad-remapd unhide` also does this after a crash). Only the wired Xbox 360 protocol is supported (not the wireless receiver, not Xbox One).
+The kernel `xpad` driver sometimes hangs after a replug or receiver glitch; only a reboot or `modprobe -r xpad` helps. Bypass it: choose "Directly over USB" on the Device tab of the Web UI (or set `"xinput_backend": "usb"` in `daemon.json`), install the udev rules (`gamepad-remapd install-system` (asks for sudo)) and replug the pad. The daemon then talks to the pad over USB itself and gives `xpad` the device back on close (`gamepad-remapd unhide` also does this after a crash). Only the wired Xbox 360 protocol is supported (not the wireless receiver, not Xbox One).
 
 ## A game sees two gamepads, or inputs are doubled
 
@@ -95,3 +95,17 @@ The log may say `SCHED_FIFO is unavailable`. This is not fatal: the thread falls
 ## Reporting a problem
 
 Include: the output of `gamepad-remapd -v list`, the layout and profile names from the log, the output protocol, whether hiding was applied, and for input problems a short `sniff` capture. For a new device, a captured layout (`calibrated_*.json` or `auto_*.json`) helps most.
+
+
+## The hiding service does not start (`status=203/EXEC`, `Permission denied`)
+On Fedora (SELinux enforcing) systemd may not run an interpreter that is a symlink inside your home directory. Check
+`sudo ausearch -m avc -ts recent | tail` (`init_t … user_home_t … lnk_file`). The shipped unit starts it through `/usr/bin/env`; an older unit can be fixed with
+`sudo sed -i 's|^ExecStart=|ExecStart=/usr/bin/env |' /etc/systemd/system/gamepad-remapd.service; sudo systemctl daemon-reload; sudo systemctl restart gamepad-remapd`
+(or run "Set up hiding" again). The log of either service: `gamepad-remapd logs`.
+
+
+## The pad is dead after the daemon crashed (direct-USB mode)
+In `xinput_backend: usb` the daemon detaches `xpad`. If it dies hard, nobody gives the pad back: run `gamepad-remapd usb-reattach`
+(or replug the pad; as root: `echo 3-2:1.0 > /sys/bus/usb/drivers_probe`, with your bus-port in place of `3-2`).
+Never run two daemons at once (for example the systemd service plus `serve` by hand): they take the USB interface from each other
+every few seconds; `dmesg` then repeats `usbfs: process … did not claim interface 0 before use`. The second one now refuses to start.
