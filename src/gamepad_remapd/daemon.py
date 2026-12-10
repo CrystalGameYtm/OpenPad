@@ -65,7 +65,6 @@ async def amain(cfg: DaemonConfig, stop: Optional[asyncio.Event] = None) -> None
     await manager.start()
 
     stop = stop or asyncio.Event()
-    manager.on_fatal = stop.set
     loop = asyncio.get_running_loop()
     if os.name == "posix":
         for sig in (signal.SIGINT, signal.SIGTERM):

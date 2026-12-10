@@ -45,7 +45,8 @@ def unit_text(user: str, uid: int, python: str) -> str:
         "ExecStopPost=+/usr/bin/udevadm trigger --action=change --subsystem-match=hidraw\n"
         # a daemon that dies hard in direct-USB mode leaves the pad without xpad: give it back (runs after ANY end of the main process)
         f"ExecStopPost=-/usr/bin/env {python} -m gamepad_remapd usb-reattach\n"
-        "Restart=always\nRestartSec=3\n\n"
+        "Restart=always\nRestartSec=3\n"
+        "RestartPreventExitStatus=3\n\n"           # 3 = another daemon already runs: do not respawn in a loop (it was 377 times)
         "[Install]\nWantedBy=multi-user.target\n")
 
 

@@ -47,6 +47,9 @@ def _maybe_regroup(argv: List[str]) -> Optional[int]:
     return 1
 
 
+EXIT_ALREADY_RUNNING = 3        # the units say RestartPreventExitStatus=3: a second copy must not be restarted in a loop
+
+
 def cmd_serve(args) -> int:
     rc = _maybe_regroup(sys.argv[1:] or ["serve"])
     if rc is not None:
@@ -67,13 +70,13 @@ def cmd_serve(args) -> int:
         run_all(_cfg(args))
     except AlreadyRunning as e:
         print(str(e), file=sys.stderr)
-        return 1
+        return EXIT_ALREADY_RUNNING
     except DaemonAlreadyRunning:
         print(tr('The daemon is already running (most likely as a service), so a second one was not started.\n'
                  '  Web UI sign-in link:  gamepad-remapd link\n'
                  '  Log:                  journalctl --user -u gamepad-remapd -f\n'
                  '  Stop it to run by hand:  systemctl --user stop gamepad-remapd   (or: sudo systemctl stop gamepad-remapd)'), file=sys.stderr)
-        return 1
+        return EXIT_ALREADY_RUNNING
     return 0
 
 
@@ -84,7 +87,7 @@ def cmd_daemon(args) -> int:
         run_daemon(_cfg(args))
     except (AlreadyRunning, DaemonAlreadyRunning) as e:
         print(str(e), file=sys.stderr)
-        return 1
+        return EXIT_ALREADY_RUNNING
     return 0
 
 

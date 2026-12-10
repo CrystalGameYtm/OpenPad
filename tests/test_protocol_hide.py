@@ -106,6 +106,7 @@ class SetupHide(unittest.TestCase):
             if line.startswith("Exec"):
                 self.assertNotIn("$", line)                       # systemd would expand it
         self.assertIn("usb-reattach", unit)
+        self.assertIn("RestartPreventExitStatus=3", unit)
         self.assertIn(["systemctl", "enable", "--now", "gamepad-remapd.service"], cmds)
         files2, cmds2 = sh.plan([], hide, user="u", uid=1, service=False, python="py")
         self.assertNotIn(sh.UNIT_PATH, files2)

@@ -123,10 +123,24 @@ def _check_system_files(runner: Callable, out, python: str) -> None:
         out(tr('The system files (udev rules, ...) are outdated: run  gamepad-remapd install-system  and replug the gamepad.'))
 
 
+def _refresh_user_unit(runner: Callable, out) -> None:
+    """An installed user unit is a copy: bring it up to date with the packaged one (it changed more than once)."""
+    from . import install_system as ins
+    path = ins.user_unit_path()
+    try:
+        if path.exists() and path.read_text(encoding="utf-8") != ins.unit_text():
+            path.write_text(ins.unit_text(), encoding="utf-8")
+            runner(["systemctl", "--user", "daemon-reload"], check=False)
+            out(tr('The user service file was updated.'))
+    except OSError as e:
+        out(tr('Could not update the user service file: {0}', e))
+
+
 def _restart(runner: Callable, out) -> None:
     if os.name != "posix":
         out(tr('Restart the program to use the new version.'))
         return
+    _refresh_user_unit(runner, out)
     r = runner(["systemctl", "--user", "try-restart", "gamepad-remapd.service"], check=False)
     if getattr(r, "returncode", 1) == 0:
         out(tr('The user service was restarted (if it was running).'))
