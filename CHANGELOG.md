@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — December 2026
 - **Fix: endless restart loop of the system service** (377 restarts in one real log): a user service and the system (hiding) service were both enabled, so at every login one of them hit "another gamepad-remapd is already running" and systemd respawned it every 3 s. Now: "already running" exits with code 3 and both units say `RestartPreventExitStatus=3`; the user unit does not start at all while `/etc/systemd/system/gamepad-remapd.service` exists (`ConditionPathExists=!`); `update` refreshes an outdated user unit file.
 - **No more "half-dead" daemon** (the process and the Web UI alive, the pad gone, xpad not back): (1) closing a session always closes the device — a failing "restore the hidden original" step used to abort the teardown before the USB interface was released, so xpad never returned; (2) the live-state loop of the Web UI survives an exception; (3) if a core loop (device scan, live view) ever ends by itself, the daemon logs it as CRITICAL and exits so that systemd restarts it.
 - **A pad is no longer left without a driver after a hard crash of the daemon (direct-USB mode)**: when the daemon dies (SIGKILL, a crash, OOM) the kernel drops its usbfs claim but nobody re-binds `xpad`, so the pad had no event node until it was replugged. Now: `gamepad-remapd usb-reattach` gives such pads back to xpad; the daemon does it at start (when it reads through xpad); the systemd unit runs it after ANY end of the service (`ExecStopPost`).
