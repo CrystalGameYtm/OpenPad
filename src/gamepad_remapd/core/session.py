@@ -59,7 +59,8 @@ class Session:
                  open_fn: Callable[[DeviceInfo, int], InputDevice] = _default_open,
                  output_fn: Callable[..., OutputBackend] = _default_create_output,
                  on_dead: Optional[Callable[["Session"], None]] = None,
-                 opts: Optional[dict] = None):
+                 opts: Optional[dict] = None,
+                 reuse_out: Optional[OutputBackend] = None):
         self.id = device_id(info)
         self.opts = dict(opts or {})               # {output_kind, hide} for this model (the Protocol tab)
         self.output_kind = self.opts.get("output_kind") or cfg.output_kind
@@ -80,6 +81,9 @@ class Session:
         self.warnings: List[str] = []
         self.rt_mode = "n/a"
         self.error: Optional[str] = None
+        self.gone = False                          # the reader ended because the physical device disappeared
+        self.reuse_out = reuse_out                 # a virtual pad kept alive by the manager for this very device (see Manager._park)
+        self.reused = False
         self.errors = 0                            
         self.started_at = 0.0
         self._thread: Optional[threading.Thread] = None
@@ -124,10 +128,12 @@ class Session:
                     log.warning(tr('%s: output “%s”: %s'), self.id, self.output_kind, w)
                 # 4) create the virtual gamepad (uinput / ViGEm)
                 extra = {} if self.cfg.dpad_mode == "hat" else {"dpad_mode": self.cfg.dpad_mode}
-                self.out = self._output_fn(self.output_kind,
-                                           name=self.cfg.output_name or f"{lay.name} (remapped)",
-                                           uinput_path=self.cfg.uinput_path, **extra)
-                self.out.open()
+                if self.reuse_out is not None:
+                    self.out, self.reuse_out, self.reused = self.reuse_out, None, True
+                else:
+                    self.out = self._output_fn(self.output_kind, name=self.out_name(),
+                                               uinput_path=self.cfg.uinput_path, **extra)
+                    self.out.open()
                 self.out.on_rumble = self._on_rumble
             self.pipeline = Pipeline(self.out)
             if lay:
@@ -139,6 +145,29 @@ class Session:
             self._teardown()
             raise
         self.started_at = time.time()
+
+    def out_name(self) -> str:
+        return self.cfg.output_name or f"{self.layout.name if self.layout else self.id} (remapped)"
+
+    @property
+    def out_key(self) -> Optional[str]:
+        """What a parked virtual pad must match to be handed to a new session: the model, the protocol and the name."""
+        if self.layout is None:
+            return None
+        return f"{device_key(self.info)}|{self.output_kind}|{self.out_name()}"
+
+    def detach_output(self) -> Optional[OutputBackend]:
+        """Takes the virtual pad out of this session (in a neutral state) so that it outlives it; the session keeps a NullPad."""
+        out = self.out
+        if isinstance(out, NullPad):
+            return None
+        try:
+            out.on_rumble = None
+            out.release_all()
+        except Exception:  # noqa: BLE001
+            log.debug("release before parking failed", exc_info=True)
+        self.out = NullPad()
+        return out
 
     def _hide_original(self) -> None:
         """Close ALL nodes of the physical device for other programs (see input/hide_linux.py).
@@ -238,6 +267,7 @@ class Session:
                         last_log = now
                         log.exception(tr('%s: report handling error (total %d)'), self.id, self.errors)
         except DeviceGone as e:
+            self.gone = True
             self.error = tr('device disconnected: {0}', e)
             log.warning("%s: %s", self.id, self.error)
         except Exception as e:  # noqa: BLE001

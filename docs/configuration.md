@@ -58,6 +58,7 @@ This directory holds the default UNIX control socket (`control.sock`) and the Li
 | `auto_open` | `bool` | `true` | `true`, `false` | Automatically open a remapping session during device scans whenever a layout matches. | 
 | `auto_layout` | `bool` | `true` | `true`, `false` | Synthesize a layout automatically from the HID report descriptor (`hidraw`) or kernel capabilities (`evdev`) if no explicit layout matches. | 
 | `poll_interval_s` | `float` | `1.0` | Positive number | Device hotplug scan interval in seconds. | 
+| `virtual_hold_s` | `float` | `15.0` | `0..300` (`0` = off) | How long the virtual gamepad stays alive (all buttons released, sticks centered) after the physical device disappears, for example a 2.4G radio drop. If the same model returns within this time it takes the pad over and games never see an unplug. Afterwards the virtual pad is removed. | 
 | `default_profile` | `string` | `"default"` | Profile name | Profile loaded when a device model has no entry under `active` in `state.json`. | 
 | `language` | `string` | `"auto"` | `"auto"` or `[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?` | Language of daemon, CLI, log and API-error messages; `"auto"` means English (the system locale is not consulted). The Web UI follows its own header picker first, then this key, and with `"auto"` the browser language. Translations: `messages/<code>.json`, see [Architecture](architecture.md) if present. | 
 | `overrides` | `list[object]` | `[]` | List of override objects | Explicit VID/PID-to-layout bindings evaluated before automatic layout matching. | 
@@ -192,6 +193,7 @@ Every key below is accepted by `load_config()` and `parse_keyboard_config()` in 
   "auto_open": true,
   "auto_layout": true,
   "poll_interval_s": 1.0,
+  "virtual_hold_s": 15.0,
   "default_profile": "default",
   "language": "auto",
   "overrides": [

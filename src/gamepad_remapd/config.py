@@ -142,6 +142,7 @@ class DaemonConfig:
     auto_open: bool = True                
     auto_layout: bool = True              
     poll_interval_s: float = 1.0          
+    virtual_hold_s: float = 15.0          # keep the virtual gamepad alive (neutral) this long after the physical one vanished; 0 = off
     overrides: List[dict] = field(default_factory=list)   # [{"vid":"3537","pid":"1010","layout":"my_pad"}]
     default_profile: str = "default"
     language: str = "auto"               # Web UI language: "auto" (browser) or a locale code such as "uk" / "en"
@@ -258,6 +259,8 @@ def load_config(path: Optional[Path] = None, config_dir: Optional[Path] = None) 
             cfg.keyboard = parse_keyboard_config(v, f"{p}: keyboard")
             continue
         setattr(cfg, k, v)
+    if isinstance(cfg.virtual_hold_s, bool) or not isinstance(cfg.virtual_hold_s, (int, float)) or not 0 <= cfg.virtual_hold_s <= 300:
+        raise ConfigError(tr('{0}: virtual_hold_s must be a number 0..300 (seconds)', p))
     if not isinstance(cfg.language, str) or not (cfg.language == "auto" or __import__("re").fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})?", cfg.language)):
         raise ConfigError('language: "auto" or a locale code such as "uk", "en", "pt-BR"')
     if cfg.backend not in ("auto", "hidraw", "evdev", "hidapi", "winhid"):

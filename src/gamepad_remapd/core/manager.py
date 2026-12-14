@@ -10,7 +10,7 @@ import asyncio
 import logging
 import os
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from ..config import DaemonConfig
 from ..input import BackendUnavailable, DeviceInfo, drop_shadowed_evdev, evdev_format, enumerate_devices as _default_enumerate, open_device as _default_open
@@ -68,6 +68,7 @@ class Manager:
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self._tasks: List[asyncio.Task] = []
         self._stopping = False
+        self._parked: Dict[str, List[Any]] = {}                  # out_key -> [[output, timer], ...]: virtual pads kept for a vanished device
         self.on_fatal: Optional[Callable[[], None]] = None      # the daemon sets it: a dead core loop ends the process
 
     # ===================================================================
@@ -153,6 +154,10 @@ class Manager:
         for s in list(self.sessions.values()):
             s.stop()          
         self.sessions.clear()
+        for key in list(self._parked):
+            for out, timer, _deadline in self._parked.pop(key):
+                timer.cancel()
+                self._close_out(out)
 
     async def _scan_loop(self) -> None:
         while True:
@@ -377,10 +382,14 @@ class Manager:
         s = Session(info, layout, self.cfg, self.store, open_fn=self._open_dispatch,
                     output_fn=self._output_fn, on_dead=self._thread_dead,
                     opts={"output_kind": opts["output_kind"], "hide": opts["hide"]})
+        taken = self._take_parked(s.out_key) if self.cfg.virtual_hold_s > 0 else None
+        s.reuse_out = taken[0] if taken else None
         try:
             await self.loop.run_in_executor(None, s.prepare)   # open + handshake + uinput
             s.activate(self.loop)
         except Exception as e:  # noqa: BLE001
+            if taken and s.reuse_out is not None:       # not used: it goes back to waiting, with the ORIGINAL deadline
+                self._keep(s.out_key, taken[0], taken[1])
             msg = f"{type(e).__name__}: {e}"
             first = self.failed.get(sid, (0, None))[1] != msg        
             self.failed[sid] = (time.monotonic(), msg)
@@ -400,6 +409,8 @@ class Manager:
         self.sessions[sid] = s
         log.info(tr('%s: session started (%s, layout=%s, profile=%s)'),
                  sid, info.name or "?", layout.id if layout else "—", s.profile_name)
+        if s.reused:
+            log.info(tr('%s: the device is back: the virtual gamepad was kept, games did not notice'), sid)
         self.emit({"event": "devices", "devices": self.list_devices()})
         return s
 
@@ -424,9 +435,59 @@ class Manager:
         if loop is not None and not self._stopping and not loop.is_closed():
             loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self._reap(s)))
 
+    # ---- keeping the virtual pad alive while a wireless pad blinks out ----
+    def _park(self, s: Session) -> None:
+        """The physical device vanished: the game must not see its controller unplugged for a short radio drop. The virtual pad
+        stays (all buttons released, sticks centered) for `virtual_hold_s`; a new session of the same model takes it over."""
+        key = s.out_key
+        if not key:
+            return
+        out = s.detach_output()
+        if out is None:
+            return
+        self._keep(key, out, time.monotonic() + self.cfg.virtual_hold_s)
+        log.info(tr('%s: the device is gone; the virtual gamepad is kept for %.0f s (neutral)'), s.id, self.cfg.virtual_hold_s)
+
+    def _keep(self, key: str, out: Any, deadline: float) -> None:
+        timer = self.loop.call_later(max(0.0, deadline - time.monotonic()), self._expire, key, out)
+        self._parked.setdefault(key, []).append([out, timer, deadline])
+
+    def _take_parked(self, key: Optional[str]) -> Optional[Tuple[Any, float]]:
+        items = self._parked.get(key or "")
+        if not items:
+            return None
+        out, timer, deadline = items.pop(0)
+        timer.cancel()
+        if not items:
+            del self._parked[key]
+        return out, deadline
+
+    def _expire(self, key: str, out: Any) -> None:
+        items = self._parked.get(key, [])
+        for it in items:
+            if it[0] is out:
+                items.remove(it)
+                break
+        if not items:
+            self._parked.pop(key, None)
+        log.info(tr('virtual gamepad %s: the device did not come back, removed'), key.split("|")[-1])
+        self._close_out(out)
+
+    @staticmethod
+    def _close_out(out: Any) -> None:
+        try:
+            out.close()
+        except Exception:  # noqa: BLE001
+            log.debug("close of a parked output failed", exc_info=True)
+
     async def _reap(self, s: Session) -> None:
         if self.sessions.get(s.id) is s:
             del self.sessions[s.id]
+            if s.gone and self.cfg.virtual_hold_s > 0 and not self._stopping:
+                try:
+                    self._park(s)
+                except Exception:  # noqa: BLE001
+                    log.exception(tr('%s: could not keep the virtual gamepad'), s.id)
             try:
                 s.stop()
             except Exception:  # noqa: BLE001
