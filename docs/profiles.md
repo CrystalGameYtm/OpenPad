@@ -52,6 +52,7 @@ Validation is strict: an unknown key, a value out of range or a wrong type is an
 | `gyro` | object | disabled | Gyro aiming, see below. |
 | `swap_sticks` | bool | `false` | Swap the left and the right stick. |
 | `swap_triggers` | bool | `false` | Swap LT and RT. |
+| `turbo` | object | `{}` | Autofire: `{"CROSS": 12}` — while the input button is held, its target(s) are pressed and released 12 times per second (1..30, 50 % duty). Works for keys and mouse buttons too, and does not depend on new reports. Stops on release, profile switch and device loss. |
 
 ## `button_map`
 

@@ -14,6 +14,7 @@ of simultaneously held buttons is unlimited (no 6KRO/NKRO arrays — just a bit 
 """
 from __future__ import annotations
 
+import threading
 from math import sqrt  # noqa: F401  (kept for profilers; sqrt is used by StickProc)
 from time import perf_counter_ns
 from typing import List, Optional
@@ -28,7 +29,8 @@ HIST_BUCKETS = 2048  # 1 µs per bucket; anything longer than 2 ms goes into the
 
 class Pipeline:
     __slots__ = ("out", "cp", "_seen", "ref", "src_prev", "last", "full_l", "full_r", "st_l", "st_r",
-                 "count", "hist", "max_ns", "total_ns", "sniffer", "last_raw", "dropped")
+                 "count", "hist", "max_ns", "total_ns", "sniffer", "last_raw", "dropped",
+                 "lock", "turbo_on", "wake")
 
     def __init__(self, out: OutputBackend):
         self.out = out
@@ -46,7 +48,10 @@ class Pipeline:
         self.total_ns = 0
         self.sniffer = None                         # HexSniffer | None
         self.last_raw = b""
-        self.dropped = 0                            
+        self.dropped = 0
+        self.lock = threading.Lock()                # reader thread (process) vs turbo ticker (tick)
+        self.turbo_on: dict = {}                    # source bit -> [next toggle (ns), pressed?]
+        self.wake: Optional[threading.Event] = None  # set when a turbo starts: the ticker re-plans
 
     # ---- control (called from the reader thread) ----
     def _rebind(self, cp: CompiledProfile) -> None:
@@ -60,6 +65,7 @@ class Pipeline:
         self.full_l = self.full_r = 0
         self.st_l = [False, False]
         self.st_r = [False, False]
+        self.turbo_on.clear()
         self._seen = cp
 
     def reset_stats(self) -> None:
@@ -129,8 +135,60 @@ class Pipeline:
                 on[k] = True
                 self._hold(ids, True)
 
+    # ---- turbo (autofire) ----
+    def tick(self, now_ns: int) -> Optional[int]:
+        """Toggles the targets of held turbo buttons that are due. Called by the session's
+        ticker thread; returns the next deadline (ns, perf_counter_ns clock) or None if idle.
+        """
+        with self.lock:
+            on = self.turbo_on
+            cp = self.cp
+            if not on or cp is None or cp is not self._seen:
+                return None
+            changed = False
+            nxt = None
+            for bit, st in on.items():
+                half = cp.turbo.get(bit)
+                if half is None:
+                    continue
+                if now_ns >= st[0]:
+                    st[1] = not st[1]
+                    st[0] = max(st[0] + half, now_ns + half // 2)
+                    self._hold(cp.bit_targets[bit], st[1])
+                    changed = True
+                if nxt is None or st[0] < nxt:
+                    nxt = st[0]
+            if changed:
+                self.out.flush()
+            return nxt
+
+    def halt(self) -> None:
+        """Stops all autofire (the device is gone / the session stops); pressed targets are
+        released by the caller's release_all().
+        """
+        with self.lock:
+            self.turbo_on.clear()
+
+    def _turbo_edge(self, bit: int, targets, down: bool, now: int, half: int) -> None:
+        if down:
+            if bit in self.turbo_on:
+                return
+            self._hold(targets, True)
+            self.turbo_on[bit] = [now + half, True]
+            w = self.wake
+            if w is not None:
+                w.set()
+        else:
+            st = self.turbo_on.pop(bit, None)
+            if st is not None and st[1]:
+                self._hold(targets, False)
+
     # ---- HOT PATH ----
     def process(self, raw: bytes) -> None:
+        with self.lock:
+            self._process(raw)
+
+    def _process(self, raw: bytes) -> None:
         t0 = perf_counter_ns()
         sn = self.sniffer
         if sn is not None:          
@@ -158,12 +216,16 @@ class Pipeline:
         if changed:
             self.src_prev = src
             table = cp.bit_targets
-            nb = cp.n_buttons
+            turbo = cp.turbo
             while changed:
                 low = changed & -changed            
                 changed ^= low
-                targets = table[low.bit_length() - 1]
+                bit = low.bit_length() - 1
+                targets = table[bit]
                 if targets is None:
+                    continue
+                if turbo and bit in turbo:
+                    self._turbo_edge(bit, targets, bool(src & low), t0, turbo[bit])
                     continue
                 self._hold(targets, bool(src & low))
 

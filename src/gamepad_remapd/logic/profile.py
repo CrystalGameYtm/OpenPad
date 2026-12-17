@@ -15,7 +15,7 @@ from __future__ import annotations
 import copy
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..constants import ALL_TARGETS, ANALOG_BUTTON_TARGETS
@@ -158,6 +158,10 @@ def _gyro(d: Any, path: str) -> dict:
             "mouse_sens": _num(d, "mouse_sens", 6.0, 0.1, 200.0, path)}
 
 
+TURBO_MIN_HZ = 1.0
+TURBO_MAX_HZ = 30.0
+
+
 def _norm_targets(v: Any, path: str) -> List[str]:
     """button_map value -> list of target buttons ([] = button disabled)."""
     if v == "NONE" or v == []:
@@ -182,7 +186,7 @@ def normalize_profile(raw: Any) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         raise ProfileError(tr('the profile must be a JSON object'))
     _reject_unknown(raw, ("name", "description", "device", "button_map", "sticks", "triggers",
-                          "gyro", "swap_sticks", "swap_triggers"), "profile")
+                          "gyro", "swap_sticks", "swap_triggers", "turbo"), "profile")
     name = raw.get("name", "unnamed")
     if not isinstance(name, str) or not PROFILE_NAME_RE.match(name):
         raise ProfileError(tr('name: letters/digits/._- , up to 64 characters'))
@@ -191,6 +195,16 @@ def normalize_profile(raw: Any) -> Dict[str, Any]:
         raise ProfileError(tr('button_map: an object {source: target} is expected'))
     sticks = raw.get("sticks") or {}
     triggers = raw.get("triggers") or {}
+    turbo_raw = {} if raw.get("turbo") is None else raw["turbo"]
+    if not isinstance(turbo_raw, dict):
+        raise ProfileError(tr('turbo: an object {source: presses per second} is expected'))
+    turbo = {}
+    for k, v in turbo_raw.items():
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v:
+            raise ProfileError(tr('turbo.{0}: a number is expected', k))
+        if not TURBO_MIN_HZ <= v <= TURBO_MAX_HZ:
+            raise ProfileError(tr('turbo.{0}: {1} is out of range {2}..{3}', k, v, TURBO_MIN_HZ, TURBO_MAX_HZ))
+        turbo[str(k)] = float(v)
     out = {
         "name": name,
         "description": str(raw.get("description", "")),
@@ -201,6 +215,7 @@ def normalize_profile(raw: Any) -> Dict[str, Any]:
         "gyro": _gyro(raw.get("gyro"), "gyro"),
         "swap_sticks": _bool(raw, "swap_sticks", False, "profile"),
         "swap_triggers": _bool(raw, "swap_triggers", False, "profile"),
+        "turbo": turbo,
     }
     for side in sticks:
         if side not in ("left", "right"):
@@ -473,6 +488,7 @@ class CompiledProfile:
     press_l: int = 255                   
     press_r: int = 255
     key_codes: Tuple[int, ...] = ()      
+    turbo: Dict[int, int] = field(default_factory=dict)   # source bit -> half period (ns) of the autofire
     n_targets: int = 0                   # nb + 2 + len(key_codes): size of the reference-counter table
 
 
@@ -535,6 +551,16 @@ def compile_profile(data: Dict[str, Any], layout: DeviceLayout, parser: ReportPa
         ids = resolve(wanted, src_name)
         bit_targets[bit] = tuple(ids) if ids else None
 
+    turbo: Dict[int, int] = {}
+    for src_name, hz in data["turbo"].items():
+        if src_name not in parser.name_to_bit:
+            raise ProfileError(tr('turbo: layout {0!r} has no input button {1!r}; available: {2}', layout.id, src_name, sorted(parser.name_to_bit)))
+        bit = parser.name_to_bit[src_name]
+        if bit_targets[bit] is None:
+            warnings.append(tr('turbo.{0}: the button has no target, nothing to repeat', src_name))
+            continue
+        turbo[bit] = max(1, int(1e9 / (2.0 * hz)))
+
     stages: Dict[str, Tuple[Tuple[int, Tuple[int, ...]], ...]] = {}
     for side in ("left", "right"):
         tc = data["triggers"][side]
@@ -590,4 +616,4 @@ def compile_profile(data: Dict[str, Any], layout: DeviceLayout, parser: ReportPa
         stages_l=stages["left"], stages_r=stages["right"],
         press_l=int(data["triggers"]["left"]["button_value"] * 255.0 + 0.5),
         press_r=int(data["triggers"]["right"]["button_value"] * 255.0 + 0.5),
-        key_codes=tuple(key_codes), n_targets=nb + 2 + len(key_codes))
+        key_codes=tuple(key_codes), turbo=turbo, n_targets=nb + 2 + len(key_codes))

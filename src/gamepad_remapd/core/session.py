@@ -207,10 +207,38 @@ class Session:
         self._running = True
         self._thread = threading.Thread(target=self._reader, name=f"reader-{self.id}", daemon=True)
         self._thread.start()
+        self._turbo_wake = threading.Event()
+        self.pipeline.wake = self._turbo_wake
+        self._turbo_thread = threading.Thread(target=self._turbo_loop, name=f"turbo-{self.id}", daemon=True)
+        self._turbo_thread.start()
+
+    def _turbo_loop(self) -> None:
+        """Autofire timer: independent of incoming reports (a pad may send them only on change)."""
+        wake, pipe = self._turbo_wake, self.pipeline
+        last_log = 0.0
+        while self._running:
+            wake.clear()
+            try:
+                nxt = pipe.tick(time.perf_counter_ns())
+            except Exception:  # noqa: BLE001
+                nxt = None
+                now = time.monotonic()
+                if now - last_log > 5.0:
+                    last_log = now
+                    log.exception(tr('%s: turbo error'), self.id)
+            if nxt is None:
+                wake.wait(1.0)
+            else:
+                dt = (nxt - time.perf_counter_ns()) / 1e9
+                if dt > 0:
+                    wake.wait(dt)
 
     def stop(self) -> None:
         """Stops the reader, releases all buttons and destroys the virtual device."""
         self._running = False
+        w = getattr(self, "_turbo_wake", None)
+        if w is not None:
+            w.set()
         if self.dev is not None:
             try:
                 self.dev.wake()
@@ -219,6 +247,11 @@ class Session:
         t = self._thread
         if t is not None and t is not threading.current_thread():
             t.join(timeout=2.0)
+        tt = getattr(self, "_turbo_thread", None)
+        if tt is not None and tt is not threading.current_thread():
+            tt.join(timeout=2.0)
+        if self.pipeline is not None:
+            self.pipeline.halt()
         self._teardown()
 
     def _teardown(self) -> None:
@@ -275,6 +308,11 @@ class Session:
             log.exception(tr('%s: reader failure'), self.id)
         finally:
             self._running = False
+            if self.pipeline is not None:
+                self.pipeline.halt()
+            w = getattr(self, "_turbo_wake", None)
+            if w is not None:
+                w.set()
             cb = self._on_dead
             if cb is not None:
                 cb(self)                            

@@ -304,5 +304,10 @@
  "hide.failed": "Setup failed:",
  "hide.done": "Hiding is set up. The daemon restarts as a service; the page reloads in a few seconds.",
  "hide.removed": "The hiding setup was removed. Start the daemon again (for example: gamepad-remapd serve).",
- "hide.remove_btn": "Remove hiding setup"
+ "hide.remove_btn": "Remove hiding setup",
+ "btn.turbo": "Turbo (autofire while held)",
+ "btn.turbo_hz": "Presses per second",
+ "btn.turbo_unit": "/s",
+ "btn.turbo_help": "While this button is held, its target is pressed and released repeatedly. Stops on release.",
+ "btn.col_turbo": "Turbo"
 }
