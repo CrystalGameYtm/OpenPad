@@ -23,25 +23,6 @@ export function selectInput(name) {
 }
 
 
-/* Macro text <-> steps. One step per line: "tap A", "tap A 50" (hold ms), "down A", "up A", "wait 100". Several targets: A+B. */
-const stepsToText = steps => (steps || []).map(st => st.wait !== undefined ? `wait ${st.wait}`
-  : st.tap ? `tap ${st.tap.join('+')}${st.hold !== 30 ? ' ' + st.hold : ''}`
-  : st.down ? `down ${st.down.join('+')}` : `up ${st.up.join('+')}`).join('\n');
-function textToSteps(text) {
-  const steps = [];
-  for (const raw of text.split('\n')) {
-    const line = raw.trim(); if (!line) continue;
-    const [op, arg, extra] = line.split(/\s+/);
-    if (op === 'wait' && arg && !extra && /^\d+$/.test(arg)) steps.push({ wait: +arg });
-    else if ((op === 'down' || op === 'up' || op === 'tap') && arg && (op === 'tap' ? (!extra || /^\d+$/.test(extra)) : !extra)) {
-      const st = { [op]: arg.split('+').map(t => t.toUpperCase()) };
-      if (op === 'tap' && extra) st.hold = +extra;
-      steps.push(st);
-    } else throw new Error(line);
-  }
-  return steps;
-}
-
 function renderDetail(d) {
   const box = h('div', { id: 'detail', class: 'card detail', 'aria-live': 'polite' });
   const name = S.sel;
@@ -73,24 +54,10 @@ function renderDetail(d) {
   };
   buildTurbo(hz0 !== undefined);
   const mac = (S.profile.macros || {})[name];
-  const mode = h('select', { 'aria-label': tx('btn.macro') }, ['', 'once', 'hold', 'toggle'].map(m =>
-    h('option', { value: m, selected: (mac ? mac.mode : '') === m }, m ? tx('btn.macro_' + m) : tx('btn.macro_none'))));
-  const area = h('textarea', { rows: 5, spellcheck: 'false', 'aria-label': tx('btn.macro_steps'), placeholder: tx('btn.macro_placeholder') });
-  area.value = mac ? stepsToText(mac.steps) : '';
-  const macroBox = h('div', { class: 'macro' }, h('div', { class: 'inline' }, h('span', {}, tx('btn.macro')), mode), area,
-    h('p', { class: 'muted' }, tx('btn.macro_help')));
-  const applyMacro = () => {
-    area.style.display = mode.value ? '' : 'none';
-    if (!mode.value) { queuePatch({ macros: { [name]: null } }); return; }
-    let steps;
-    try { steps = textToSteps(area.value); } catch (e) { area.setCustomValidity(tx('btn.macro_bad', { line: e.message })); area.reportValidity(); return; }
-    area.setCustomValidity('');
-    if (steps.length) queuePatch({ macros: { [name]: { mode: mode.value, steps } } });
-  };
-  mode.addEventListener('change', applyMacro); area.addEventListener('change', applyMacro);
-  area.style.display = mode.value ? '' : 'none';
+  const macroRow = h('div', { class: 'inline' }, h('span', { class: 'muted' }, mac ? tx('btn.macro_has', { mode: mac.mode }) : tx('btn.macro_hint')),
+    h('button', { type: 'button', onclick: () => { S.tab = 'macros'; renderTab(); } }, mac ? tx('btn.macro_edit') : tx('btn.macro_add')));
   box.append(h('h3', {}, name), h('p', { class: 'muted' }, tx('btn.default_is', { v: def || '—' })),
-    h('div', { class: 'inline' }, inp, reset), turboBox, h('p', { class: 'muted' }, tx('btn.turbo_help')), macroBox);
+    h('div', { class: 'inline' }, inp, reset), turboBox, h('p', { class: 'muted' }, tx('btn.turbo_help')), macroRow);
   return box;
 }
 
