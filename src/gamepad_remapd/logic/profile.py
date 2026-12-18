@@ -158,6 +158,65 @@ def _gyro(d: Any, path: str) -> dict:
             "mouse_sens": _num(d, "mouse_sens", 6.0, 0.1, 200.0, path)}
 
 
+MACRO_MODES = ("once", "hold", "toggle")
+MACRO_MAX_STEPS = 64
+MACRO_MAX_WAIT_MS = 60000
+MACRO_TAP_MS = 30
+
+
+def _norm_macros(v: Any) -> Dict[str, Any]:
+    """macros: {source: {"mode": once|hold|toggle, "steps": [{"tap": T, "hold": ms} | {"down": T} | {"up": T} | {"wait": ms}]}}."""
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        raise ProfileError(tr('macros: an object {source: macro} is expected'))
+    res: Dict[str, Any] = {}
+    for src, m in v.items():
+        path = f"macros.{src}"
+        if not isinstance(m, dict):
+            raise ProfileError(tr('{0}: an object is expected', path))
+        _reject_unknown(m, ("mode", "steps"), path)
+        mode = m.get("mode", "once")
+        if mode not in MACRO_MODES:
+            raise ProfileError(tr("{0}.mode: 'once', 'hold' or 'toggle'", path))
+        steps = m.get("steps")
+        if not isinstance(steps, list) or not steps:
+            raise ProfileError(tr('{0}.steps: a non-empty list is expected', path))
+        if len(steps) > MACRO_MAX_STEPS:
+            raise ProfileError(tr('{0}.steps: at most {1} steps', path, MACRO_MAX_STEPS))
+        out_steps = []
+        total = 0
+        for i, st in enumerate(steps):
+            sp = f"{path}.steps[{i}]"
+            if not isinstance(st, dict):
+                raise ProfileError(tr('{0}: an object is expected', sp))
+            _reject_unknown(st, ("tap", "down", "up", "wait", "hold"), sp)
+            ops = [k for k in ("tap", "down", "up", "wait") if k in st]
+            if len(ops) != 1:
+                raise ProfileError(tr("{0}: exactly one of tap/down/up/wait is expected", sp))
+            op = ops[0]
+            if "hold" in st and op != "tap":
+                raise ProfileError(tr("{0}.hold: only for 'tap'", sp))
+            if op == "wait":
+                ms = _num(st, "wait", 0, 1, MACRO_MAX_WAIT_MS, sp)
+                out_steps.append({"wait": int(ms)})
+                total += int(ms)
+                continue
+            targets = _norm_targets(st[op], f"{sp}.{op}")
+            if not targets:
+                raise ProfileError(tr('{0}.{1}: a target is expected', sp, op))
+            if op == "tap":
+                hold = int(_num(st, "hold", MACRO_TAP_MS, 1, MACRO_MAX_WAIT_MS, sp))
+                out_steps.append({"tap": targets, "hold": hold})
+                total += hold
+            else:
+                out_steps.append({op: targets})
+        if mode != "once" and total < 10:
+            raise ProfileError(tr('{0}: a repeating macro needs at least 10 ms of waiting/holding per loop', path))
+        res[str(src)] = {"mode": mode, "steps": out_steps}
+    return res
+
+
 TURBO_MIN_HZ = 1.0
 TURBO_MAX_HZ = 30.0
 
@@ -186,7 +245,7 @@ def normalize_profile(raw: Any) -> Dict[str, Any]:
     if not isinstance(raw, dict):
         raise ProfileError(tr('the profile must be a JSON object'))
     _reject_unknown(raw, ("name", "description", "device", "button_map", "sticks", "triggers",
-                          "gyro", "swap_sticks", "swap_triggers", "turbo"), "profile")
+                          "gyro", "swap_sticks", "swap_triggers", "turbo", "macros"), "profile")
     name = raw.get("name", "unnamed")
     if not isinstance(name, str) or not PROFILE_NAME_RE.match(name):
         raise ProfileError(tr('name: letters/digits/._- , up to 64 characters'))
@@ -205,6 +264,7 @@ def normalize_profile(raw: Any) -> Dict[str, Any]:
         if not TURBO_MIN_HZ <= v <= TURBO_MAX_HZ:
             raise ProfileError(tr('turbo.{0}: {1} is out of range {2}..{3}', k, v, TURBO_MIN_HZ, TURBO_MAX_HZ))
         turbo[str(k)] = float(v)
+    macros = _norm_macros(raw.get("macros"))
     out = {
         "name": name,
         "description": str(raw.get("description", "")),
@@ -216,6 +276,7 @@ def normalize_profile(raw: Any) -> Dict[str, Any]:
         "swap_sticks": _bool(raw, "swap_sticks", False, "profile"),
         "swap_triggers": _bool(raw, "swap_triggers", False, "profile"),
         "turbo": turbo,
+        "macros": macros,
     }
     for side in sticks:
         if side not in ("left", "right"):
@@ -488,6 +549,7 @@ class CompiledProfile:
     press_l: int = 255                   
     press_r: int = 255
     key_codes: Tuple[int, ...] = ()      
+    macros: Dict[int, Tuple[str, tuple]] = field(default_factory=dict)   # source bit -> (mode, ((op, ids, ns), ...))
     turbo: Dict[int, int] = field(default_factory=dict)   # source bit -> half period (ns) of the autofire
     n_targets: int = 0                   # nb + 2 + len(key_codes): size of the reference-counter table
 
@@ -561,6 +623,30 @@ def compile_profile(data: Dict[str, Any], layout: DeviceLayout, parser: ReportPa
             continue
         turbo[bit] = max(1, int(1e9 / (2.0 * hz)))
 
+    macros: Dict[int, Tuple[str, tuple]] = {}
+    for src_name, m in data["macros"].items():
+        if src_name not in parser.name_to_bit:
+            raise ProfileError(tr('macros: layout {0!r} has no input button {1!r}; available: {2}', layout.id, src_name, sorted(parser.name_to_bit)))
+        steps = []
+        for k, st in enumerate(m["steps"]):
+            lab = f"macros.{src_name}.steps[{k}]"
+            if "wait" in st:
+                steps.append((2, (), st["wait"] * 1_000_000))
+                continue
+            op = "tap" if "tap" in st else "down" if "down" in st else "up"
+            ids = resolve(st[op], lab)
+            if not ids:
+                continue
+            ids = tuple(ids)
+            if op == "tap":
+                steps += [(0, ids, 0), (2, (), st["hold"] * 1_000_000), (1, ids, 0)]
+            else:
+                steps.append((0 if op == "down" else 1, ids, 0))
+        if steps:
+            macros[parser.name_to_bit[src_name]] = (m["mode"], tuple(steps))
+        else:
+            warnings.append(tr('macros.{0}: no usable steps', src_name))
+
     stages: Dict[str, Tuple[Tuple[int, Tuple[int, ...]], ...]] = {}
     for side in ("left", "right"):
         tc = data["triggers"][side]
@@ -616,4 +702,4 @@ def compile_profile(data: Dict[str, Any], layout: DeviceLayout, parser: ReportPa
         stages_l=stages["left"], stages_r=stages["right"],
         press_l=int(data["triggers"]["left"]["button_value"] * 255.0 + 0.5),
         press_r=int(data["triggers"]["right"]["button_value"] * 255.0 + 0.5),
-        key_codes=tuple(key_codes), turbo=turbo, n_targets=nb + 2 + len(key_codes))
+        key_codes=tuple(key_codes), turbo=turbo, macros=macros, n_targets=nb + 2 + len(key_codes))

@@ -30,7 +30,7 @@ HIST_BUCKETS = 2048  # 1 µs per bucket; anything longer than 2 ms goes into the
 class Pipeline:
     __slots__ = ("out", "cp", "_seen", "ref", "src_prev", "last", "full_l", "full_r", "st_l", "st_r",
                  "count", "hist", "max_ns", "total_ns", "sniffer", "last_raw", "dropped",
-                 "lock", "turbo_on", "wake")
+                 "lock", "turbo_on", "macro_on", "wake")
 
     def __init__(self, out: OutputBackend):
         self.out = out
@@ -51,6 +51,7 @@ class Pipeline:
         self.dropped = 0
         self.lock = threading.Lock()                # reader thread (process) vs turbo ticker (tick)
         self.turbo_on: dict = {}                    # source bit -> [next toggle (ns), pressed?]
+        self.macro_on: dict = {}                    # source bit -> [step index, next time (ns), [held target id tuples]]
         self.wake: Optional[threading.Event] = None  # set when a turbo starts: the ticker re-plans
 
     # ---- control (called from the reader thread) ----
@@ -66,6 +67,7 @@ class Pipeline:
         self.st_l = [False, False]
         self.st_r = [False, False]
         self.turbo_on.clear()
+        self.macro_on.clear()
         self._seen = cp
 
     def reset_stats(self) -> None:
@@ -137,17 +139,16 @@ class Pipeline:
 
     # ---- turbo (autofire) ----
     def tick(self, now_ns: int) -> Optional[int]:
-        """Toggles the targets of held turbo buttons that are due. Called by the session's
-        ticker thread; returns the next deadline (ns, perf_counter_ns clock) or None if idle.
+        """Runs due autofire toggles and macro steps. Called by the session's ticker thread;
+        returns the next deadline (ns, perf_counter_ns clock) or None if idle.
         """
         with self.lock:
-            on = self.turbo_on
             cp = self.cp
-            if not on or cp is None or cp is not self._seen:
+            if (not self.turbo_on and not self.macro_on) or cp is None or cp is not self._seen:
                 return None
             changed = False
             nxt = None
-            for bit, st in on.items():
+            for bit, st in self.turbo_on.items():
                 half = cp.turbo.get(bit)
                 if half is None:
                     continue
@@ -158,9 +159,63 @@ class Pipeline:
                     changed = True
                 if nxt is None or st[0] < nxt:
                     nxt = st[0]
+            for bit in list(self.macro_on):
+                st = self.macro_on[bit]
+                mode, steps = cp.macros[bit]
+                n = 0
+                while now_ns >= st[1] and n < 64:
+                    n += 1
+                    op, ids, ns = steps[st[0]]
+                    if op == 0:
+                        self._hold(ids, True)
+                        st[2].append(ids)
+                        changed = True
+                    elif op == 1:
+                        if ids in st[2]:
+                            st[2].remove(ids)
+                            self._hold(ids, False)
+                            changed = True
+                    else:
+                        st[1] = max(st[1], now_ns) + ns if ns else st[1]
+                    st[0] += 1
+                    if st[0] >= len(steps):
+                        if mode == "once":
+                            self._macro_stop(bit)
+                            changed = True
+                            st = None
+                            break
+                        st[0] = 0
+                if st is None:
+                    continue
+                if n >= 64 and now_ns >= st[1]:
+                    st[1] = now_ns + 1_000_000
+                if nxt is None or st[1] < nxt:
+                    nxt = st[1]
             if changed:
                 self.out.flush()
             return nxt
+
+    def _macro_stop(self, bit: int) -> None:
+        st = self.macro_on.pop(bit, None)
+        if st is not None:
+            for ids in st[2]:
+                self._hold(ids, False)
+
+    def _macro_edge(self, bit: int, down: bool, now: int, mode: str) -> None:
+        running = bit in self.macro_on
+        if mode == "hold":
+            if down and not running:
+                self.macro_on[bit] = [0, now, []]
+            elif not down and running:
+                self._macro_stop(bit)
+        elif down:
+            if mode == "toggle" and running:
+                self._macro_stop(bit)
+            elif not running:
+                self.macro_on[bit] = [0, now, []]
+        w = self.wake
+        if w is not None:
+            w.set()
 
     def halt(self) -> None:
         """Stops all autofire (the device is gone / the session stops); pressed targets are
@@ -168,6 +223,7 @@ class Pipeline:
         """
         with self.lock:
             self.turbo_on.clear()
+            self.macro_on.clear()
 
     def _turbo_edge(self, bit: int, targets, down: bool, now: int, half: int) -> None:
         if down:
@@ -217,10 +273,14 @@ class Pipeline:
             self.src_prev = src
             table = cp.bit_targets
             turbo = cp.turbo
+            macros = cp.macros
             while changed:
                 low = changed & -changed            
                 changed ^= low
                 bit = low.bit_length() - 1
+                if macros and bit in macros:
+                    self._macro_edge(bit, bool(src & low), t0, macros[bit][0])
+                    continue
                 targets = table[bit]
                 if targets is None:
                     continue

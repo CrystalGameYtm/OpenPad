@@ -309,5 +309,14 @@
  "btn.turbo_hz": "Натискань за секунду",
  "btn.turbo_unit": "/с",
  "btn.turbo_help": "Поки кнопка утримується, її ціль натискається й відпускається знову і знову. Зупиняється після відпускання.",
- "btn.col_turbo": "Турбо"
+ "btn.col_turbo": "Турбо",
+ "btn.macro": "Макрос",
+ "btn.macro_none": "немає",
+ "btn.macro_once": "один раз на натискання",
+ "btn.macro_hold": "повторювати, поки утримується",
+ "btn.macro_toggle": "вмикати/вимикати",
+ "btn.macro_steps": "Кроки макросу",
+ "btn.macro_placeholder": "tap A\\nwait 50\\ntap B 80",
+ "btn.macro_help": "Один крок на рядок: tap A [утримання мс], down A, up A, wait мс. Кілька цілей: A+B. Макрос замінює власне призначення кнопки та турбо.",
+ "btn.macro_bad": "Не вдалося прочитати рядок: {line}"
 }
