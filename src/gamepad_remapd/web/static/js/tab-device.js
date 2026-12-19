@@ -60,7 +60,7 @@ export function renderDevice(p, d) {
       const n = (hs.nodes || []).length;
       if (hs.mode === 'hidden') st.push(tx('dev.hs_hidden', { n }));
       else if (hs.mode === 'partial') st.push(tx('dev.hs_partial', { n, f: (hs.failed || []).length }));
-      else if (hs.mode === 'denied') st.push(tx('dev.hs_denied'));
+      else if (hs.mode === 'denied') st.push(tx('dev.hs_denied') + ((hs.failed || [])[0] ? ': ' + hs.failed[0] : ''));
       else if (hs.mode === 'none') st.push(tx('dev.hs_none'));
     }
     hideCard = h('div', { class: 'card' }, h('h2', {}, tx('dev.hide_h')),
@@ -71,7 +71,7 @@ export function renderDevice(p, d) {
       !op.hide ? h('p', { class: 'warn' }, tx('dev.hide_off_warn')) : null,
       st.length ? h('p', { class: 'muted' }, st.join(' · ')) : null,
       win ? h('p', { class: 'muted' }, tx('dev.win_hide_a'),
-        h('code', {}, 'python -m gamepad_remapd hidhide'), tx('dev.win_hide_b'))
+        h('code', {}, `run.bat hidhide --vid-pid ${vp} --run`), tx('dev.win_hide_b'))
         : (hs && (hs.mode === 'hidden' || hs.mode === 'partial')) ? null
         : d.backend === 'xusb' ? h('p', { class: 'muted' }, tx('dev.hs_usb'))
         : h('div', { class: 'muted' },

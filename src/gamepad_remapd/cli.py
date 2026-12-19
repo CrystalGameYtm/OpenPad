@@ -64,6 +64,13 @@ def cmd_serve(args) -> int:
                 sh.reexec_privileged(argv)
             print(tr('WARNING: sudo and setpriv (util-linux) are required for --privileged; continuing without full hiding.'),
                   file=sys.stderr)
+    if getattr(args, "privileged", False) and os.name == "nt":
+        from .input.hide_windows import find_cli, is_admin
+        if not is_admin():
+            print(tr('WARNING: --privileged on Windows means "administrator": hiding the original (HidHide) does not work without it. Start the console as administrator.'),
+                  file=sys.stderr)
+        elif not find_cli():
+            print(tr('WARNING: HidHide is not installed (HidHideCLI.exe not found): https://github.com/nefarius/HidHide/releases'), file=sys.stderr)
     from .daemon import run_all, AlreadyRunning
     from .ipc.protocol import DaemonAlreadyRunning
     try:
@@ -223,7 +230,19 @@ def cmd_hidhide(args) -> int:
         return 1
     vid, pid = int(vid_s, 16), int(pid_s, 16)
     paths = [i.path for i in enumerate_devices(_cfg(args).backend) if (i.vid, i.pid) == (vid, pid)]
-    return run(vid, pid, paths, execute=args.run)
+    if getattr(args, "undo", False):
+        from .input.hide_windows import WinHider
+        from .tools.hidhide import instance_path
+        h = WinHider()
+        if not h.cli:
+            print(tr('HidHide is not installed (HidHideCLI.exe not found): https://github.com/nefarius/HidHide/releases'), file=sys.stderr)
+            return 1
+        for ip in sorted({instance_path(p) for p in paths}):
+            r = h._run("--dev-unhide", ip)
+            print(ip, "->", "ok" if r.returncode == 0 else f"exit code {r.returncode}")
+        return 0
+    from .input.hide_windows import find_cli
+    return run(vid, pid, paths, execute=args.run, cli=find_cli() or "HidHideCLI")
 
 
 def cmd_calibrate(args) -> int:
@@ -489,6 +508,7 @@ def build_parser() -> argparse.ArgumentParser:
     hh = sub.add_parser("hidhide", help=tr('Windows: HidHide commands to hide the original gamepad from games'))
     hh.add_argument("--vid-pid", required=True, metavar="VID:PID", help=tr('hex, e.g. 054c:09cc'))
     hh.add_argument("--run", action="store_true", help=tr('run the commands (administrator) instead of only printing them'))
+    hh.add_argument("--undo", action="store_true", help=tr('un-hide the gamepad again (after a crash that left it hidden)'))
     hh.set_defaults(fn=cmd_hidhide)
 
 

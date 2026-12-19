@@ -197,8 +197,11 @@ On Linux the same works with `python3 -m pip install --target lib ...` and `PYTH
 * **Ports are fixed:** the control port `127.0.0.1:8764` and the Web UI port `8765`. A second copy (for example the installed one
   and the portable one) cannot start while the first runs. To run both, give the second different ports in its `data\daemon.json`
   (`"web_port"` and `"control_endpoint": "tcp:127.0.0.1:8766"`). There is no "already running" lock on Windows.
-* **Hiding the original gamepad** is done by HidHide, which is system-wide and not part of the folder. `run.bat hidhide --vid-pid VID:PID`
-  prints the commands (add `--run` from an administrator console to run them).
+* **Hiding the original gamepad** is done automatically by the HidHide driver (system-wide, not part of the folder) when "Hide the original from games"
+  is on (it is by default). Requirements: HidHide installed, and the console started **as administrator** (`run.bat serve`; `--privileged` only
+  checks this and warns, it does not elevate). Close and reopen the game/emulator after the first hide: a program that already opened
+  the gamepad keeps seeing it. If something goes wrong the Web UI (Device tab) shows the reason; `run.bat hidhide --vid-pid VID:PID --undo`
+  (administrator) un-hides the gamepad again. HidHide remembers the Python of this folder: after moving the folder run `serve` once more.
 * **Updating:** `venv\Scripts\pip install --upgrade <new wheel>[windows]`; `data\` is kept.
 * Keys and mouse targets work through `SendInput`; some games running as administrator ignore them unless the program is started as
   administrator too.

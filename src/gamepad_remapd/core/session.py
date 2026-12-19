@@ -178,6 +178,9 @@ class Session:
             self.hide_state["mode"] = "n/a"
             log.info(tr('%s: read directly over USB — the kernel creates no gamepad node, nothing to hide'), self.id)
             return
+        if os.name == "nt":
+            self._hide_original_windows()
+            return
         if os.name != "posix" or self.info.backend not in ("hidraw", "evdev"):
             self.hide_state["mode"] = "n/a"
             return
@@ -200,6 +203,28 @@ class Session:
                         self.id, res.failed[0] if res.failed else "")
         else:
             log.info(tr('%s: no nodes to hide found (sysfs)'), self.id)
+
+    def _hide_original_windows(self) -> None:
+        """HidHide (see input/hide_windows.py): hide every HID interface of the physical device from the games."""
+        from ..input import enumerate_devices
+        from ..input.hide_windows import WinHider
+        try:
+            paths = [i.path for i in enumerate_devices(self.cfg.backend) if (i.vid, i.pid) == (self.info.vid, self.info.pid)]
+        except Exception:  # noqa: BLE001
+            paths = []
+        paths = paths or [self.info.path]
+        hider = WinHider()
+        res = hider.apply(paths)
+        self.hide_state.update(res.as_dict())
+        if res.mode in ("hidden", "partial"):
+            self._hider = hider
+            log.info(tr('%s: original hidden through HidHide (%d device(s)); programs that already opened it must be restarted'),
+                     self.id, len(res.nodes))
+        elif res.mode == "denied":
+            log.warning(tr('%s: original NOT hidden: %s. Games will see both the original and the virtual gamepad.'),
+                        self.id, res.failed[0] if res.failed else "")
+        else:
+            log.info(tr('%s: no devices to hide found'), self.id)
 
     def activate(self, loop) -> None:
         """In the asyncio thread: subscribes to FF reads and starts the reader thread."""
