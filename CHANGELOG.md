@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Fix: `update --canary` said "Already up to date"**: the canary workflow stamped the version with a `sed` that required `version = ` at the start of the line, but pyproject.toml has it indented, so the stamp was empty and every canary wheel was just `0.3.0`. The version is now read with `tomllib` and rewritten tolerant of indentation (and the build fails loudly if it cannot). The same fragile parsing in the release workflow (tag vs version check) is fixed too.
 - **Docs: portable mode** (docs/portable.md; Linux and Windows): running from one folder without `install.sh`, with settings in `GAMEPAD_REMAPD_HOME` next to the program.
 - **Macros**: new profile field `macros` — a button runs a timed sequence (`tap`/`down`/`up`/`wait`) of gamepad buttons, keys and mouse buttons, in `once`, `hold` (repeat while held) or `toggle` mode. Editable in the Web UI (own "Macros" tab). Shares the timer with turbo; stops on release, profile switch and device loss. See docs/profiles.md.
 - **Turbo (autofire)** (also in the Web UI: Buttons tab, select an input -> checkbox + rate slider): new profile field `turbo` — `{"CROSS": 12}` repeats the button's target(s) 12 times per second (1..30) while the button is held. A per-session timer drives it, so it works even for pads that report only on change; it stops on release, on a profile hot-swap and when the device disappears.
