@@ -145,3 +145,29 @@ class RefreshUserUnit(unittest.TestCase):
                 calls.clear(); msgs.clear()
                 updater._refresh_user_unit(lambda *a, **k: calls.append(a[0]), msgs.append)
             self.assertEqual((calls, msgs), ([], []))
+
+
+class WindowsLauncher(unittest.TestCase):
+    def test_launcher_detection(self):
+        from unittest import mock
+        with mock.patch.object(up.os, "name", "nt"):
+            with mock.patch.object(up.sys, "argv", ["C:\\venv\\Scripts\\gamepad-remapd.exe", "update"]):
+                self.assertTrue(up.started_through_launcher())
+            with mock.patch.object(up.sys, "argv", ["C:\\venv\\Lib\\site-packages\\gamepad_remapd\\__main__.py", "update"]):
+                self.assertFalse(up.started_through_launcher())
+        with mock.patch.object(up.os, "name", "posix"):
+            self.assertFalse(up.started_through_launcher())
+
+    def test_update_is_relaunched_in_a_new_window(self):
+        from unittest import mock
+        calls, out = [], []
+        with mock.patch.object(up, "started_through_launcher", return_value=True), \
+                mock.patch.object(up, "relaunch_detached", side_effect=lambda a: calls.append(a)):
+            rc = up.update("canary", False, out=out.append, prefix="/venv")
+        self.assertEqual((rc, calls), (0, [["--canary"]]))
+
+    def test_relaunch_command(self):
+        seen = []
+        up.relaunch_detached(["--canary"], python="C:\\v\\python.exe", popen=lambda argv, **kw: seen.append(argv))
+        self.assertEqual(seen[0][:2], ["cmd", "/c"])
+        self.assertIn("-m gamepad_remapd update --canary & pause", seen[0][2])

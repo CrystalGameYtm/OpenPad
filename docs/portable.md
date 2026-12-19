@@ -138,7 +138,7 @@ Create `run.bat` in the same folder:
 ```bat
 @echo off
 set "GAMEPAD_REMAPD_HOME=%~dp0data"
-"%~dp0venv\Scripts\gamepad-remapd.exe" %*
+"%~dp0venv\Scripts\python.exe" -m gamepad_remapd %*
 ```
 
 ```bat
@@ -147,8 +147,10 @@ run.bat link        rem the sign-in link of the Web UI
 run.bat list        rem is the gamepad found?
 ```
 
-PowerShell alternative (`run.ps1`): `$env:GAMEPAD_REMAPD_HOME = "$PSScriptRoot\data"; & "$PSScriptRoot\venv\Scripts\gamepad-remapd.exe" @args`
+PowerShell alternative (`run.ps1`): `$env:GAMEPAD_REMAPD_HOME = "$PSScriptRoot\data"; & "$PSScriptRoot\venv\Scripts\python.exe" -m gamepad_remapd @args`
 (run it as `powershell -ExecutionPolicy Bypass -File .\run.ps1 serve` if scripts are blocked).
+
+`python -m gamepad_remapd` is used instead of `gamepad-remapd.exe` on purpose: the `.exe` launcher stays locked while the program runs, so pip could not update it (`WinError 32`).
 
 Keep the console window open: closing it stops the program. There is no service and no autostart; if you want one, put a shortcut to
 `run.bat serve` in `shell:startup`.
@@ -169,7 +171,7 @@ py -3.13 -m virtualenv .venv
 mkdir data
 ```
 
-Use `.venv\Scripts\gamepad-remapd.exe` in `run.bat` instead of `venv\Scripts\...`. The folder name is up to you (`venv` or `.venv`), only keep it
+Use `.venv\Scripts\python.exe -m gamepad_remapd` in `run.bat` instead of `venv\Scripts\...`. The folder name is up to you (`venv` or `.venv`), only keep it
 the same in the launcher. If even `pip` is missing (`No module named pip`), repair the Python installation as described above.
 
 ### Without venv (if `venv` is not available)
@@ -202,6 +204,6 @@ On Linux the same works with `python3 -m pip install --target lib ...` and `PYTH
   checks this and warns, it does not elevate). Close and reopen the game/emulator after the first hide: a program that already opened
   the gamepad keeps seeing it. If something goes wrong the Web UI (Device tab) shows the reason; `run.bat hidhide --vid-pid VID:PID --undo`
   (administrator) un-hides the gamepad again. HidHide remembers the Python of this folder: after moving the folder run `serve` once more.
-* **Updating:** `venv\Scripts\pip install --upgrade <new wheel>[windows]`; `data\` is kept.
+* **Updating:** `run.bat update` (close every running copy first). If you started the program through `gamepad-remapd.exe`, the update continues in a new window by itself. `data\` is kept.
 * Keys and mouse targets work through `SendInput`; some games running as administrator ignore them unless the program is started as
   administrator too.
