@@ -338,7 +338,7 @@ class Manager:
         seen = getattr(self, "_usb_warned", set())
         for node in xusb_linux.DENIED:
             if node not in seen:
-                log.warning(tr('xinput_backend is "usb", but there is no access to {0}: the pad is read through xpad. Re-run `gamepad-remapd install-system` and replug the pad (the udev rule gives the group input access).'), node)
+                log.warning(tr('xinput_backend is "usb", but there is no access to {0}: the pad is read through xpad. Re-run `gamepad-remapd install-system` and replug the pad (the udev rule gives the group input access).', node))
                 seen.add(node)
         self._usb_warned = seen
 

@@ -130,9 +130,20 @@ def update(channel: Optional[str] = None, check_only: bool = False, fetch: Calla
                 return 1
             out(tr('(the optional speed-up package could not be installed, continuing without it)'))
     out(tr('Updated to {0}.', version))
+    _refresh_completion(runner, out, python)
     _check_system_files(runner, out, python)
     _restart(runner, out)
     return 0
+
+
+def _refresh_completion(runner: Callable, out, python: str) -> None:
+    """The new version may have new commands: rewrite the completion files that were installed earlier (the NEW code does it)."""
+    try:
+        from .completion import install_path
+        if any((p := install_path(sh)) is not None and p.is_file() for sh in ("fish", "bash", "zsh")):
+            runner([python, "-m", "gamepad_remapd", "completion", "--install"], check=False, capture_output=True)
+    except Exception:  # noqa: BLE001  (a cosmetic step: never fail the update)
+        pass
 
 
 def _check_system_files(runner: Callable, out, python: str) -> None:

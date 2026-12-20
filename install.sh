@@ -111,6 +111,9 @@ if [[ $SERVICE -eq 1 ]]; then
   fi
 fi
 
+# 5. Tab completion for the shell you use (best effort, no sudo)
+"$BIN/gamepad-remapd" completion --install >/dev/null 2>&1 || true
+
 say "Done"
 cat <<MSG
 1. Plug the gamepad in and check:   $BIN/gamepad-remapd list

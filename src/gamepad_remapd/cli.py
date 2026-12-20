@@ -358,6 +358,21 @@ def cmd_update(args) -> int:
     return updater.update(channel="canary" if args.canary else "stable" if args.stable else None, check_only=args.check)
 
 
+def cmd_completion(args) -> int:
+    """Prints (or installs) the completion script of a shell."""
+    from .tools import completion
+    shell = args.shell or completion.detect_shell()
+    if args.install:
+        rc = completion.install(shell, build_parser())
+        if shell == "zsh":
+            print(tr('zsh: make sure the folder is in $fpath and `compinit` runs, e.g. add to ~/.zshrc:  fpath+=(~/.local/share/zsh/site-functions)'))
+        elif shell != "powershell":
+            print(tr('Completion is active in new {0} sessions.', shell))
+        return rc
+    sys.stdout.write(completion.generate(shell, build_parser()))
+    return 0
+
+
 def cmd_logs(args) -> int:
     """The log of the daemon, wherever it runs: the system (hiding) service, else the user service. A terminal run logs to the terminal."""
     import shutil
@@ -546,6 +561,11 @@ def build_parser() -> argparse.ArgumentParser:
     upc.add_argument("--canary", action="store_true", help=tr('switch to / use the rolling canary build'))
     upc.add_argument("--stable", action="store_true", help=tr('switch to / use the latest stable release'))
     up.set_defaults(fn=cmd_update)
+
+    cp = sub.add_parser("completion", help=tr('tab completion for your shell (bash, zsh, fish, powershell)'))
+    cp.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish", "powershell"], help=tr('default: the shell you run it from'))
+    cp.add_argument("--install", action="store_true", help=tr('put the script where the shell looks for it (no sudo)'))
+    cp.set_defaults(fn=cmd_completion)
 
     lg = sub.add_parser("logs", help=tr('Linux: show the daemon log (system service if installed, else the user service)'))
     lg.add_argument("-n", "--lines", type=int, default=50, help=tr('how many last lines to show'))
