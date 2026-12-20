@@ -64,6 +64,13 @@ def cmd_serve(args) -> int:
                 sh.reexec_privileged(argv)
             print(tr('WARNING: sudo and setpriv (util-linux) are required for --privileged; continuing without full hiding.'),
                   file=sys.stderr)
+    if getattr(args, "privileged", False) and os.name == "nt":
+        from .input.hide_windows import find_cli, is_admin
+        if not is_admin():
+            print(tr('WARNING: --privileged on Windows means "administrator": hiding the original (HidHide) does not work without it. Start the console as administrator.'),
+                  file=sys.stderr)
+        elif not find_cli():
+            print(tr('WARNING: HidHide is not installed (HidHideCLI.exe not found): https://github.com/nefarius/HidHide/releases'), file=sys.stderr)
     from .daemon import run_all, AlreadyRunning
     from .ipc.protocol import DaemonAlreadyRunning
     try:
@@ -223,7 +230,19 @@ def cmd_hidhide(args) -> int:
         return 1
     vid, pid = int(vid_s, 16), int(pid_s, 16)
     paths = [i.path for i in enumerate_devices(_cfg(args).backend) if (i.vid, i.pid) == (vid, pid)]
-    return run(vid, pid, paths, execute=args.run)
+    if getattr(args, "undo", False):
+        from .input.hide_windows import WinHider
+        from .tools.hidhide import instance_path
+        h = WinHider()
+        if not h.cli:
+            print(tr('HidHide is not installed (HidHideCLI.exe not found): https://github.com/nefarius/HidHide/releases'), file=sys.stderr)
+            return 1
+        for ip in sorted({instance_path(p) for p in paths}):
+            r = h._run("--dev-unhide", ip)
+            print(ip, "->", "ok" if r.returncode == 0 else f"exit code {r.returncode}")
+        return 0
+    from .input.hide_windows import find_cli
+    return run(vid, pid, paths, execute=args.run, cli=find_cli() or "HidHideCLI")
 
 
 def cmd_calibrate(args) -> int:
@@ -337,6 +356,21 @@ def cmd_update(args) -> int:
     """Installs the newest release into the environment the program runs from."""
     from .tools import updater
     return updater.update(channel="canary" if args.canary else "stable" if args.stable else None, check_only=args.check)
+
+
+def cmd_completion(args) -> int:
+    """Prints (or installs) the completion script of a shell."""
+    from .tools import completion
+    shell = args.shell or completion.detect_shell()
+    if args.install:
+        rc = completion.install(shell, build_parser())
+        if shell == "zsh":
+            print(tr('zsh: make sure the folder is in $fpath and `compinit` runs, e.g. add to ~/.zshrc:  fpath+=(~/.local/share/zsh/site-functions)'))
+        elif shell != "powershell":
+            print(tr('Completion is active in new {0} sessions.', shell))
+        return rc
+    sys.stdout.write(completion.generate(shell, build_parser()))
+    return 0
 
 
 def cmd_logs(args) -> int:
@@ -489,6 +523,7 @@ def build_parser() -> argparse.ArgumentParser:
     hh = sub.add_parser("hidhide", help=tr('Windows: HidHide commands to hide the original gamepad from games'))
     hh.add_argument("--vid-pid", required=True, metavar="VID:PID", help=tr('hex, e.g. 054c:09cc'))
     hh.add_argument("--run", action="store_true", help=tr('run the commands (administrator) instead of only printing them'))
+    hh.add_argument("--undo", action="store_true", help=tr('un-hide the gamepad again (after a crash that left it hidden)'))
     hh.set_defaults(fn=cmd_hidhide)
 
 
@@ -526,6 +561,11 @@ def build_parser() -> argparse.ArgumentParser:
     upc.add_argument("--canary", action="store_true", help=tr('switch to / use the rolling canary build'))
     upc.add_argument("--stable", action="store_true", help=tr('switch to / use the latest stable release'))
     up.set_defaults(fn=cmd_update)
+
+    cp = sub.add_parser("completion", help=tr('tab completion for your shell (bash, zsh, fish, powershell)'))
+    cp.add_argument("shell", nargs="?", choices=["bash", "zsh", "fish", "powershell"], help=tr('default: the shell you run it from'))
+    cp.add_argument("--install", action="store_true", help=tr('put the script where the shell looks for it (no sudo)'))
+    cp.set_defaults(fn=cmd_completion)
 
     lg = sub.add_parser("logs", help=tr('Linux: show the daemon log (system service if installed, else the user service)'))
     lg.add_argument("-n", "--lines", type=int, default=50, help=tr('how many last lines to show'))

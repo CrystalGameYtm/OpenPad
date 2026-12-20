@@ -72,11 +72,33 @@ def is_newer(current: str, candidate: str, channel: str) -> bool:
     return version_key(candidate) > version_key(current)
 
 
+def started_through_launcher() -> bool:
+    """Windows: `gamepad-remapd.exe` (the console-script launcher) is a parent process that stays alive and keeps its own file
+    locked, so pip cannot replace it ("WinError 32"). `python -m gamepad_remapd` has no such file running.
+    """
+    if os.name != "nt":
+        return False
+    import ntpath
+    return not ntpath.basename(sys.argv[0]).lower().startswith("__main__")
+
+
+def relaunch_detached(args: list, python: str = sys.executable, popen: Callable = subprocess.Popen) -> None:
+    """Runs `python -m gamepad_remapd update ...` in a NEW console window and returns, so that this process (and the launcher
+    above it) exits and releases gamepad-remapd.exe before pip replaces it.
+    """
+    line = " ".join([f'"{python}"', "-m", "gamepad_remapd", "update", *args]) + " & pause"
+    popen(["cmd", "/c", line], creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+
+
 def update(channel: Optional[str] = None, check_only: bool = False, fetch: Callable = http_get, runner: Callable = subprocess.run,
-           out=print, python: str = sys.executable, prefix: Optional[str] = None) -> int:
+           out=print, python: str = sys.executable, prefix: Optional[str] = None, relaunch: bool = True) -> int:
     if (prefix or sys.prefix) == sys.base_prefix:
         out(tr('This copy was not installed by install.sh (no private environment). Update it the way you installed it, for example: pip install --upgrade gamepad_remapd'))
         return 1
+    if relaunch and started_through_launcher():
+        out(tr('Windows: the update continues in a new window (gamepad-remapd.exe cannot replace itself while it runs). Close any running gamepad-remapd first.'))
+        relaunch_detached((["--canary"] if channel == "canary" else ["--stable"] if channel == "stable" else []) + (["--check"] if check_only else []))
+        return 0
     current = installed_version()
     channel = channel or channel_of(current)
     try:
@@ -99,16 +121,29 @@ def update(channel: Optional[str] = None, check_only: bool = False, fetch: Calla
             out(tr('Download failed: {0}', e))
             return 1
         uri = wheel.resolve().as_uri()       # "+" in the file name must be percent-encoded
-        pip = [python, "-m", "pip", "install", "--quiet", "--upgrade"]
+        pip = [python, "-m", "pip", "install", "--quiet", "--upgrade", "--disable-pip-version-check"]
         if runner([*pip, f"{DIST}[web,speed] @ {uri}"], check=False).returncode:
             if runner([*pip, f"{DIST}[web] @ {uri}"], check=False).returncode:
                 out(tr('pip could not install the new version (the message is above); the installed one is unchanged'))
+                if os.name == "nt":
+                    out(tr('Windows: "used by another process" means a gamepad-remapd is still running: close it (and its console window) and try again.'))
                 return 1
             out(tr('(the optional speed-up package could not be installed, continuing without it)'))
     out(tr('Updated to {0}.', version))
+    _refresh_completion(runner, out, python)
     _check_system_files(runner, out, python)
     _restart(runner, out)
     return 0
+
+
+def _refresh_completion(runner: Callable, out, python: str) -> None:
+    """The new version may have new commands: rewrite the completion files that were installed earlier (the NEW code does it)."""
+    try:
+        from .completion import install_path
+        if any((p := install_path(sh)) is not None and p.is_file() for sh in ("fish", "bash", "zsh")):
+            runner([python, "-m", "gamepad_remapd", "completion", "--install"], check=False, capture_output=True)
+    except Exception:  # noqa: BLE001  (a cosmetic step: never fail the update)
+        pass
 
 
 def _check_system_files(runner: Callable, out, python: str) -> None:

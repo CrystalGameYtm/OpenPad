@@ -52,6 +52,8 @@ Validation is strict: an unknown key, a value out of range or a wrong type is an
 | `gyro` | object | disabled | Gyro aiming, see below. |
 | `swap_sticks` | bool | `false` | Swap the left and the right stick. |
 | `swap_triggers` | bool | `false` | Swap LT and RT. |
+| `turbo` | object | `{}` | Autofire: `{"CROSS": 12}` — while the input button is held, its target(s) are pressed and released 12 times per second (1..30, 50 % duty). Works for keys and mouse buttons too, and does not depend on new reports. Stops on release, profile switch and device loss. |
+| `macros` | object | `{}` | Timed sequences, see [Macros](#macros). |
 
 ## `button_map`
 
@@ -146,3 +148,22 @@ A curve maps a normalized value `t` in 0..1 to 0..1. It is precomputed into a lo
 * `POST /api/profiles-check` (IPC `check_profile`) validates a profile against a layout without applying it. Errors (unknown source button, gyro without a sensor, …) come back as an error; `warnings` lists targets the output device cannot produce (for example a key target when the keyboard/mouse output is unavailable) and stages for a trigger the layout does not have.
 
 See [API](api.md) for the exact calls.
+
+
+## Macros
+
+```json
+"macros": {
+  "CROSS": {"mode": "hold", "steps": [{"tap": "B", "hold": 30}, {"wait": 50}, {"tap": ["Y", "KEY_F"]}]}
+}
+```
+
+A macro replaces the normal mapping (and turbo) of its input button.
+
+| `mode` | Behaviour |
+| --- | --- |
+| `once` (default) | runs to the end on each press; presses during a run are ignored |
+| `hold` | repeats while the button is held; on release everything it pressed is released |
+| `toggle` | a press starts the loop, the next press stops it |
+
+Steps: `{"tap": T, "hold": ms}` (press, wait `hold` ms — default 30 — release), `{"down": T}`, `{"up": T}`, `{"wait": ms}` (1..60000). `T` is a target name or a list of them (buttons, keys, mouse buttons). At most 64 steps; a repeating macro needs at least 10 ms of waiting per loop. Timing is driven by a timer thread (millisecond accuracy, not frame-exact). Stops on a profile switch and on device loss. In the Web UI: the **Macros** tab (add a macro for an input button, pick the mode, write the steps one per line: `tap A`, `tap A 80`, `down A`, `up A`, `wait 100`, several targets `A+B`).

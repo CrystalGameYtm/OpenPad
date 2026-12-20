@@ -59,7 +59,8 @@ class Session:
                  open_fn: Callable[[DeviceInfo, int], InputDevice] = _default_open,
                  output_fn: Callable[..., OutputBackend] = _default_create_output,
                  on_dead: Optional[Callable[["Session"], None]] = None,
-                 opts: Optional[dict] = None):
+                 opts: Optional[dict] = None,
+                 reuse_out: Optional[OutputBackend] = None):
         self.id = device_id(info)
         self.opts = dict(opts or {})               # {output_kind, hide} for this model (the Protocol tab)
         self.output_kind = self.opts.get("output_kind") or cfg.output_kind
@@ -80,6 +81,9 @@ class Session:
         self.warnings: List[str] = []
         self.rt_mode = "n/a"
         self.error: Optional[str] = None
+        self.gone = False                          # the reader ended because the physical device disappeared
+        self.reuse_out = reuse_out                 # a virtual pad kept alive by the manager for this very device (see Manager._park)
+        self.reused = False
         self.errors = 0                            
         self.started_at = 0.0
         self._thread: Optional[threading.Thread] = None
@@ -124,10 +128,12 @@ class Session:
                     log.warning(tr('%s: output “%s”: %s'), self.id, self.output_kind, w)
                 # 4) create the virtual gamepad (uinput / ViGEm)
                 extra = {} if self.cfg.dpad_mode == "hat" else {"dpad_mode": self.cfg.dpad_mode}
-                self.out = self._output_fn(self.output_kind,
-                                           name=self.cfg.output_name or f"{lay.name} (remapped)",
-                                           uinput_path=self.cfg.uinput_path, **extra)
-                self.out.open()
+                if self.reuse_out is not None:
+                    self.out, self.reuse_out, self.reused = self.reuse_out, None, True
+                else:
+                    self.out = self._output_fn(self.output_kind, name=self.out_name(),
+                                               uinput_path=self.cfg.uinput_path, **extra)
+                    self.out.open()
                 self.out.on_rumble = self._on_rumble
             self.pipeline = Pipeline(self.out)
             if lay:
@@ -140,6 +146,29 @@ class Session:
             raise
         self.started_at = time.time()
 
+    def out_name(self) -> str:
+        return self.cfg.output_name or f"{self.layout.name if self.layout else self.id} (remapped)"
+
+    @property
+    def out_key(self) -> Optional[str]:
+        """What a parked virtual pad must match to be handed to a new session: the model, the protocol and the name."""
+        if self.layout is None:
+            return None
+        return f"{device_key(self.info)}|{self.output_kind}|{self.out_name()}"
+
+    def detach_output(self) -> Optional[OutputBackend]:
+        """Takes the virtual pad out of this session (in a neutral state) so that it outlives it; the session keeps a NullPad."""
+        out = self.out
+        if isinstance(out, NullPad):
+            return None
+        try:
+            out.on_rumble = None
+            out.release_all()
+        except Exception:  # noqa: BLE001
+            log.debug("release before parking failed", exc_info=True)
+        self.out = NullPad()
+        return out
+
     def _hide_original(self) -> None:
         """Close ALL nodes of the physical device for other programs (see input/hide_linux.py).
         Only when this succeeds: a "half-hide" (EVIOCGRAB alone) leaves a dead duplicate
@@ -148,6 +177,9 @@ class Session:
         if self.info.backend == "xusb":                    # the kernel driver is detached: no nodes exist to hide
             self.hide_state["mode"] = "n/a"
             log.info(tr('%s: read directly over USB — the kernel creates no gamepad node, nothing to hide'), self.id)
+            return
+        if os.name == "nt":
+            self._hide_original_windows()
             return
         if os.name != "posix" or self.info.backend not in ("hidraw", "evdev"):
             self.hide_state["mode"] = "n/a"
@@ -172,16 +204,66 @@ class Session:
         else:
             log.info(tr('%s: no nodes to hide found (sysfs)'), self.id)
 
+    def _hide_original_windows(self) -> None:
+        """HidHide (see input/hide_windows.py): hide every HID interface of the physical device from the games."""
+        from ..input import enumerate_devices
+        from ..input.hide_windows import WinHider
+        try:
+            paths = [i.path for i in enumerate_devices(self.cfg.backend) if (i.vid, i.pid) == (self.info.vid, self.info.pid)]
+        except Exception:  # noqa: BLE001
+            paths = []
+        paths = paths or [self.info.path]
+        hider = WinHider()
+        res = hider.apply(paths)
+        self.hide_state.update(res.as_dict())
+        if res.mode in ("hidden", "partial"):
+            self._hider = hider
+            log.info(tr('%s: original hidden through HidHide (%d device(s)); programs that already opened it must be restarted'),
+                     self.id, len(res.nodes))
+        elif res.mode == "denied":
+            log.warning(tr('%s: original NOT hidden: %s. Games will see both the original and the virtual gamepad.'),
+                        self.id, res.failed[0] if res.failed else "")
+        else:
+            log.info(tr('%s: no devices to hide found'), self.id)
+
     def activate(self, loop) -> None:
         """In the asyncio thread: subscribes to FF reads and starts the reader thread."""
         self.out.attach_loop(loop)
         self._running = True
         self._thread = threading.Thread(target=self._reader, name=f"reader-{self.id}", daemon=True)
         self._thread.start()
+        self._turbo_wake = threading.Event()
+        self.pipeline.wake = self._turbo_wake
+        self._turbo_thread = threading.Thread(target=self._turbo_loop, name=f"turbo-{self.id}", daemon=True)
+        self._turbo_thread.start()
+
+    def _turbo_loop(self) -> None:
+        """Autofire timer: independent of incoming reports (a pad may send them only on change)."""
+        wake, pipe = self._turbo_wake, self.pipeline
+        last_log = 0.0
+        while self._running:
+            wake.clear()
+            try:
+                nxt = pipe.tick(time.perf_counter_ns())
+            except Exception:  # noqa: BLE001
+                nxt = None
+                now = time.monotonic()
+                if now - last_log > 5.0:
+                    last_log = now
+                    log.exception(tr('%s: turbo error'), self.id)
+            if nxt is None:
+                wake.wait(1.0)
+            else:
+                dt = (nxt - time.perf_counter_ns()) / 1e9
+                if dt > 0:
+                    wake.wait(dt)
 
     def stop(self) -> None:
         """Stops the reader, releases all buttons and destroys the virtual device."""
         self._running = False
+        w = getattr(self, "_turbo_wake", None)
+        if w is not None:
+            w.set()
         if self.dev is not None:
             try:
                 self.dev.wake()
@@ -190,6 +272,11 @@ class Session:
         t = self._thread
         if t is not None and t is not threading.current_thread():
             t.join(timeout=2.0)
+        tt = getattr(self, "_turbo_thread", None)
+        if tt is not None and tt is not threading.current_thread():
+            tt.join(timeout=2.0)
+        if self.pipeline is not None:
+            self.pipeline.halt()
         self._teardown()
 
     def _teardown(self) -> None:
@@ -238,6 +325,7 @@ class Session:
                         last_log = now
                         log.exception(tr('%s: report handling error (total %d)'), self.id, self.errors)
         except DeviceGone as e:
+            self.gone = True
             self.error = tr('device disconnected: {0}', e)
             log.warning("%s: %s", self.id, self.error)
         except Exception as e:  # noqa: BLE001
@@ -245,6 +333,11 @@ class Session:
             log.exception(tr('%s: reader failure'), self.id)
         finally:
             self._running = False
+            if self.pipeline is not None:
+                self.pipeline.halt()
+            w = getattr(self, "_turbo_wake", None)
+            if w is not None:
+                w.set()
             cb = self._on_dead
             if cb is not None:
                 cb(self)                            

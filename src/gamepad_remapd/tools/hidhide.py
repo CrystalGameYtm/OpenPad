@@ -32,9 +32,21 @@ def instance_path(hid_path: str) -> str:
     return p.replace("#", "\\")
 
 
+def python_exes(python_exe: Optional[str] = None) -> List[str]:
+    """The programs HidHide must let see the hidden device. A virtual environment's python.exe is only a launcher that starts the
+    base interpreter as a child process, and HidHide matches the image of the PROCESS, so both have to be allowed.
+    """
+    if python_exe:
+        return [python_exe]
+    out: List[str] = []
+    for e in (sys.executable, getattr(sys, "_base_executable", "") or sys.executable):
+        if e and e not in out:
+            out.append(e)
+    return out
+
+
 def commands(instance_paths: List[str], python_exe: Optional[str] = None, cli: str = "HidHideCLI") -> List[List[str]]:
-    exe = python_exe or sys.executable
-    cmds = [[cli, "--app-reg", exe]]                     
+    cmds = [[cli, "--app-reg", exe] for exe in python_exes(python_exe)]
     cmds += [[cli, "--dev-hide", ip] for ip in instance_paths]
     cmds.append([cli, "--cloak-on"])
     return cmds

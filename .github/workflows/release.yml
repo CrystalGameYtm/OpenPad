@@ -18,7 +18,8 @@ jobs:
           python -W error::ResourceWarning -m unittest discover -s tests -t .
       - name: The tag must match the version in pyproject.toml
         run: |
-          v=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)
+          v=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          [ -n "$v" ] || { echo "no version in pyproject.toml"; exit 1; }
           [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "tag ${GITHUB_REF_NAME} != version v$v"; exit 1; }
       - uses: actions/setup-node@v4
         with:

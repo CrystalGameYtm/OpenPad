@@ -44,7 +44,7 @@ class BuiltinLocales(unittest.TestCase):
             used |= set(re.findall(r"tx\(['\"]([\w.]+)['\"]", js.read_text(encoding="utf-8")))
         for html in client_files(".html"):
             used |= set(re.findall(r'data-i18n[\w-]*="([\w.]+)"', html.read_text(encoding="utf-8")))
-        used |= {f"tab.{t}" for t in ("device", "buttons", "sticks", "triggers", "gyro", "profiles", "diag", "system")}
+        used |= {f"tab.{t}" for t in ("device", "buttons", "macros", "sticks", "triggers", "gyro", "profiles", "diag", "system")}
         self.assertEqual(used - set(self.en), set())
 
     def test_no_cyrillic_outside_locales_in_client_code(self):

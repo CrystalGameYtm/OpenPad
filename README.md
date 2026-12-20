@@ -33,6 +33,8 @@ password once to allow access to gamepads, and starts the program at login. Opti
 
 **Update:** `gamepad-remapd update` installs the newest release of your channel and restarts the service (`--check` only looks, `--canary` / `--stable` switch the channel). Your profiles are not touched.
 
+**No installation?** A portable folder (own venv, settings next to it, no service) is described in [docs/portable.md](docs/portable.md).
+
 Then plug in the gamepad and:
 
 ```bash
@@ -48,7 +50,7 @@ If the terminal says "command not found", open a new terminal (the installer add
 Download the wheel (`.whl`) from the [Releases](https://github.com/CrystalGameYtm/OpenPad/releases) page, install the
 [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases) driver and restart, then in a terminal:
 `pip install "gamepad_remapd[windows] @ file:///C:/path/to/the.whl"` and `gamepad-remapd serve`.
-Details, limitations and hiding the original: [docs/windows.md](docs/windows.md).
+Details, limitations and hiding the original: [docs/windows.md](docs/windows.md). Without installing anything but the driver: [portable mode](docs/portable.md#windows).
 
 ## First steps
 

@@ -5,6 +5,7 @@ import { renderButtons } from './tab-buttons.js';
 import { renderDevice } from './tab-device.js';
 import { renderDiag, stopSniff } from './tab-diag.js';
 import { renderGyro } from './tab-gyro.js';
+import { renderMacros } from './tab-macros.js';
 import { renderProfBar, renderProfiles } from './tab-profiles.js';
 import { renderSticks } from './tab-sticks.js';
 import { renderSystem } from './tab-system.js';
@@ -14,6 +15,7 @@ import { renderTriggers } from './tab-triggers.js';
 /* Structure: each setting lives in its own tab.
  *   Device     — protocol/mode, output (XInput/DS4/DInput), hiding, rumble, layout
  *   Buttons    — button remapping (including to keys/mouse)
+ *   Macros     — timed sequences of presses run by a button
  *   Sticks     — dead zones, curves, sensitivity
  *   Triggers   — curves, modes, stages, button → analog
  *   Gyro       — gyro aiming, live readouts, calibration (only if there is a sensor)
@@ -24,6 +26,7 @@ import { renderTriggers } from './tab-triggers.js';
 const TABS = [
   { id: 'device', key: 'tab.device', needs: 'device' },
   { id: 'buttons', key: 'tab.buttons', needs: 'profile' },
+  { id: 'macros', key: 'tab.macros', needs: 'profile' },
   { id: 'sticks', key: 'tab.sticks', needs: 'profile' },
   { id: 'triggers', key: 'tab.triggers', needs: 'profile' },
   { id: 'gyro', key: 'tab.gyro', needs: 'profile', only: d => d.has_gyro },
@@ -59,5 +62,5 @@ export function renderTab() {
   if (d.sniff_only) { p.replaceChildren(h('p', { class: 'muted' }, tx('msg.sniff_only'))); return; }
   if (!S.profile) { p.replaceChildren(h('p', { class: 'muted' }, tx('msg.loading_profile'))); return; }
   renderProfBar(bar);
-  ({ buttons: renderButtons, sticks: renderSticks, triggers: renderTriggers, gyro: renderGyro, profiles: renderProfiles })[tab.id](p, d);
+  ({ buttons: renderButtons, macros: renderMacros, sticks: renderSticks, triggers: renderTriggers, gyro: renderGyro, profiles: renderProfiles })[tab.id](p, d);
 }

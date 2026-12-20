@@ -486,5 +486,37 @@ def run_web(cfg: DaemonConfig) -> None:
                  cfg.web_host, cfg.web_port, app["web_token"], cfg.web_token_path)
     else:
         log.info("Web UI: http://%s:%d/", cfg.web_host, cfg.web_port)
-    web.run_app(app, host=cfg.web_host, port=cfg.web_port,
-                access_log=None, print=None, handle_signals=True)
+    asyncio.run(_main(app, cfg))
+
+
+SHUTDOWN_TIMEOUT_S = 5.0
+
+
+async def _serve(app: web.Application, cfg: DaemonConfig, stop: asyncio.Event) -> None:
+    """Runs the site until `stop` is set, then shuts down with a bounded wait.
+
+    Not web.run_app(): its signal handler raises GracefulExit INSIDE whatever task is running, and with a request in flight
+    (the page polls) that ends in `InvalidStateError` from aiohttp's own request handler on newer Pythons.
+    """
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, cfg.web_host, cfg.web_port).start()
+        await stop.wait()
+    finally:
+        try:
+            await asyncio.wait_for(runner.cleanup(), SHUTDOWN_TIMEOUT_S)
+        except (asyncio.TimeoutError, Exception):          # noqa: BLE001  (a stuck connection must not keep the process alive)
+            log.warning(tr('the Web UI did not close all connections in %.0f s; exiting anyway'), SHUTDOWN_TIMEOUT_S)
+
+
+async def _main(app: web.Application, cfg: DaemonConfig) -> None:
+    import signal
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:                                               # signal.signal works on Windows too (add_signal_handler does not)
+            signal.signal(sig, lambda *_: loop.call_soon_threadsafe(stop.set))
+        except (ValueError, OSError):                      # not the main thread
+            pass
+    await _serve(app, cfg, stop)

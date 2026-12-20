@@ -194,3 +194,23 @@ Validates a JSON profile file; with `--layout ID` it is also compiled against th
 | `GAMEPAD_REMAPD_NO_REEXEC` | Disable the automatic re-execution in `serve`. |
 | `GAMEPAD_REMAPD_GROUP` | Name of the group used for the `hidraw` hiding rules (default `gamepad-remapd`). |
 | `SUDO_USER` | The real user when running through `sudo` (`serve`, `setup-hide`). |
+
+
+## Completion
+
+Tab completion for commands, options and fixed values (`update --<Tab>` → `--check --canary --stable`):
+
+```sh
+gamepad-remapd completion --install          # detects your shell (fish, bash, zsh; PowerShell prints a profile line)
+gamepad-remapd completion fish               # or print the script for a given shell: bash | zsh | fish | powershell
+```
+
+| Shell | Installed to | Notes |
+| --- | --- | --- |
+| fish | `~/.config/fish/completions/gamepad-remapd.fish` | active in new sessions |
+| bash | `~/.local/share/bash-completion/completions/gamepad-remapd` | needs the `bash-completion` package (Fedora: installed by default) |
+| zsh | `~/.local/share/zsh/site-functions/_gamepad-remapd` | `fpath+=(~/.local/share/zsh/site-functions)` before `compinit` in `~/.zshrc` |
+| PowerShell | not written | `gamepad-remapd completion powershell \| Out-String \| Invoke-Expression` in `$PROFILE` |
+
+`install.sh` does this for you and `gamepad-remapd update` refreshes an installed script (new commands appear in it). In the portable mode
+use the same command through `run.sh`/`run.bat`, but the shell looks for the program by the name `gamepad-remapd`, so add that name to PATH or define an alias.
