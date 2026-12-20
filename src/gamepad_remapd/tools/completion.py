@@ -128,6 +128,7 @@ def bash(root: Cmd, prog: str = "gamepad-remapd") -> str:
       fi
       ;;""")
     glob_val = " ".join(f for o in root.opts if o.takes_value for f in o.flags)
+    cases_text = "\n".join(cases)
     return f"""# bash completion for {prog} (generated: {prog} completion bash)
 {fn}() {{
   local cur prev cmd i
@@ -145,7 +146,7 @@ def bash(root: Cmd, prog: str = "gamepad-remapd") -> str:
     return
   fi
   case "$cmd" in
-{chr(10).join(cases)}
+{cases_text}
   esac
 }}
 complete -o default -F {fn} {prog}
@@ -170,9 +171,11 @@ def zsh(root: Cmd, prog: str = "gamepad-remapd") -> str:
         args = " \\\n        ".join([spec(o) for o in c.opts] + ([f"'*:value:({' '.join(c.choices)})'"] if c.choices else ["'*:file:_files'"] if c.path else []))
         cases.append(f"      {n}) _arguments {args} ;;" if args else f"      {n}) ;;")
     glob = " \\\n    ".join(spec(o) for o in root.opts)
+    fn = re.sub(r"\W", "_", prog)
+    cases_text = "\n".join(cases)
     return f"""#compdef {prog}
 # zsh completion for {prog} (generated: {prog} completion zsh)
-_{re.sub(r'\W', '_', prog)}() {{
+_{fn}() {{
   local -a commands
   commands=({cmds})
   _arguments -C \\
@@ -183,11 +186,11 @@ _{re.sub(r'\W', '_', prog)}() {{
     cmd) _describe -t commands 'command' commands ;;
     args)
       case $words[1] in
-{chr(10).join(cases)}
+{cases_text}
       esac ;;
   esac
 }}
-_{re.sub(r'\W', '_', prog)} "$@"
+_{fn} "$@"
 """
 
 
