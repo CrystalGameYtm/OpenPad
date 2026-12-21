@@ -30,7 +30,9 @@ HIST_BUCKETS = 2048  # 1 µs per bucket; anything longer than 2 ms goes into the
 class Pipeline:
     __slots__ = ("out", "cp", "_seen", "ref", "src_prev", "last", "full_l", "full_r", "st_l", "st_r",
                  "count", "hist", "max_ns", "total_ns", "sniffer", "last_raw", "dropped",
-                 "lock", "turbo_on", "macro_on", "wake")
+                 "lock", "turbo_on", "macro_on", "wake",
+                 "last_in", "gap_max_ns", "gaps20", "gaps50", "gaps100", "win_t0", "win_n", "win_gap",
+                 "rate_hz", "rate_gap_ns")
 
     def __init__(self, out: OutputBackend):
         self.out = out
@@ -43,6 +45,7 @@ class Pipeline:
         self.st_r = [False, False]
         self.full_l = self.full_r = 0               # is the "digital" LT/RT held?
         self.count = 0
+        self._reset_arrival()
         self.hist = [0] * HIST_BUCKETS
         self.max_ns = 0
         self.total_ns = 0
@@ -76,12 +79,25 @@ class Pipeline:
         self.max_ns = 0
         self.total_ns = 0
         self.dropped = 0
+        self._reset_arrival()
+
+    def _reset_arrival(self) -> None:
+        """Report ARRIVAL statistics (how often and how evenly reports come in), separate from processing time."""
+        self.last_in = 0
+        self.gap_max_ns = 0
+        self.gaps20 = self.gaps50 = self.gaps100 = 0
+        self.win_t0 = self.win_n = self.win_gap = 0
+        self.rate_hz = 0.0
+        self.rate_gap_ns = 0
 
     def stats(self) -> dict:
         """Processing-time statistics of one report (µs), from a 1 µs histogram."""
         n = self.count
         if not n:
             return {"count": 0, "dropped": self.dropped}
+        arrival = {"rate_hz": round(self.rate_hz), "gap_ms": round(self.rate_gap_ns / 1e6, 1),
+                   "gap_max_ms": round(self.gap_max_ns / 1e6, 1),
+                   "gaps20": self.gaps20, "gaps50": self.gaps50, "gaps100": self.gaps100}
 
         def pct(p: float) -> int:
             target, acc = n * p, 0
@@ -93,7 +109,7 @@ class Pipeline:
         return {"count": n, "dropped": self.dropped,
                 "mean_us": round(self.total_ns / n / 1000, 2),
                 "p50_us": pct(0.50), "p99_us": pct(0.99), "p999_us": pct(0.999),
-                "max_us": round(self.max_ns / 1000, 1)}
+                "max_us": round(self.max_ns / 1000, 1), **arrival}
 
     def _hold(self, targets, down: bool) -> None:
         """Press/release targets using reference counters (buttons, LT/RT, keys)."""
@@ -241,6 +257,29 @@ class Pipeline:
 
     # ---- HOT PATH ----
     def process(self, raw: bytes) -> None:
+        # arrival timing is taken BEFORE the lock, so a wait for it would show up as a late report too
+        t = perf_counter_ns()
+        last = self.last_in
+        if last:
+            g = t - last
+            if g > self.win_gap:
+                self.win_gap = g
+                if g > self.gap_max_ns:
+                    self.gap_max_ns = g
+            if g > 20_000_000:
+                self.gaps20 += 1
+                if g > 50_000_000:
+                    self.gaps50 += 1
+                    if g > 100_000_000:
+                        self.gaps100 += 1
+        self.last_in = t
+        self.win_n += 1
+        if not self.win_t0:
+            self.win_t0 = t
+        elif t - self.win_t0 >= 1_000_000_000:
+            self.rate_hz = self.win_n * 1e9 / (t - self.win_t0)
+            self.rate_gap_ns = self.win_gap
+            self.win_t0, self.win_n, self.win_gap = t, 0, 0
         with self.lock:
             self._process(raw)
 

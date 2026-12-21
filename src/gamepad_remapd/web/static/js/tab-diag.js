@@ -57,12 +57,16 @@ export function renderStats() {
   const box = $('#stats'); if (!box) return;
   const st = S.stats[S.dev];
   if (!st || !st.count) { box.replaceChildren(h('p', { class: 'muted' }, tx('stats.none'))); return; }
-  const budget = 1500, p99 = st.p99_us || 0, SC = tx('stats.cols').split('|');
+  const budget = 1500, p99 = st.p99_us || 0, SC = tx('stats.cols').split('|'), IC = tx('stats.in_cols').split('|');
   box.replaceChildren(
     h('div', { class: 'card' }, h('h2', {}, tx('stats.h')),
       h('table', {}, [[SC[0], st.count], [SC[1], st.mean_us], ['p50', st.p50_us], ['p99', st.p99_us], ['p99.9', st.p999_us],
         [SC[2], st.max_us], [SC[3], st.dropped]].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', { class: 'hex' }, v)))),
       h('div', { class: 'bar', title: tx('stats.budget') }, h('i', { style: `width:${Math.min(100, p99 / budget * 100)}%` })),
       h('p', { class: 'muted' }, tx('stats.note')),
-      h('button', { onclick: guard(async () => { await api('POST', `/api/devices/${S.dev}/stats/reset`); }) }, tx('common.reset'))));
+      h('button', { onclick: guard(async () => { await api('POST', `/api/devices/${S.dev}/stats/reset`); }) }, tx('common.reset'))),
+    h('div', { class: 'card' }, h('h2', {}, tx('stats.in_h')),
+      h('table', {}, [[IC[0], st.rate_hz], [IC[1], st.gap_ms], [IC[2], st.gap_max_ms], [IC[3], st.gaps20], [IC[4], st.gaps50], [IC[5], st.gaps100]]
+        .map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', { class: 'hex' }, v ?? '–')))),
+      h('p', { class: 'muted' }, tx('stats.in_note'))));
 }
