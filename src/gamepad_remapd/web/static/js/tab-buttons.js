@@ -1,83 +1,88 @@
-/* Buttons tab: the table, the detail card and the selection of an input. */
+// @ts-check
+/* Buttons tab: the overview table and the selection of an input.
+ * The diagram, the chips under it and the table all select the same input, so one editor serves them. */
 import { guard } from './api.js';
+import { defaultTarget, targetText } from './button-targets.js';
 import { queuePatch } from './data.js';
 import { $, h } from './dom.js';
-import { check, slider } from './widgets.js';
+import { renderInputEditor } from './input-editor.js';
 import { KEY_TARGETS, S, TARGETS, curDev } from './state.js';
 import { renderTab } from './tabs.js';
 
-/* ---------------------------------------------------------------- remapping */
-/* Overview (the table) and details (the card with the editor of the selected input). The diagram, the chips under it
- * and the table select the same input, so one editor serves all of them. */
-const defaultTarget = (d, name) => d.default_targets && d.default_targets[name] !== undefined ? d.default_targets[name]
-  : (name.startsWith('DPAD_') ? name.slice(5) : null);
-const targetText = (bm, name) => bm[name] ? (bm[name] === 'NONE' ? 'NONE' : bm[name].join(',')) : '';
-
-export function selectInput(name) {
-  const d = curDev();
-  if (!d || !d.inputs || !d.inputs.some(i => i[1] === name)) return;
-  S.sel = name; S.dirty = true;
-  if (S.tab !== 'buttons' && d.open && !d.sniff_only && S.profile) S.tab = 'buttons';
+/** Select an input anywhere in the UI and show its editor. */
+export function selectInput(/** @type {string} */ name) {
+  const device = curDev();
+  if (!device || !device.inputs || !device.inputs.some((input) => input[1] === name)) return;
+  S.sel = name;
+  S.dirty = true;
+  if (S.tab !== 'buttons' && device.open && !device.sniff_only && S.profile) S.tab = 'buttons';
   renderTab();
-  const det = $('#detail'); if (det) det.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('#detail')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
-
-function renderDetail(d) {
-  const box = h('div', { id: 'detail', class: 'card detail', 'aria-live': 'polite' });
-  const name = S.sel;
-  if (!name || !(d.inputs || []).some(i => i[1] === name)) {
-    box.append(h('p', { class: 'muted' }, tx('btn.select_hint')));
-    return box;
-  }
-  const bm = S.profile.button_map || {}, def = defaultTarget(d, name);
-  const inp = h('input', { type: 'text', value: targetText(bm, name), placeholder: def || '—', list: 'targets', 'aria-label': tx('btn.target_for', { name }), spellcheck: 'false' });
-  const setCell = v => { const c = document.querySelector(`#panel tr[data-n="${CSS.escape(name)}"] .cur`); if (c) c.textContent = v || '—'; };
-  inp.addEventListener('change', () => {
-    const v = inp.value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
-    queuePatch({ button_map: { [name]: v.length === 0 ? null : (v[0] === 'NONE' ? 'NONE' : v) } });
-    setCell(v.join(','));
-  });
-  const reset = h('button', { 'aria-label': tx('btn.reset_one', { name }), title: tx('btn.reset_title'), onclick: () => {
-    inp.value = ''; queuePatch({ button_map: { [name]: null } }); setCell(''); } }, tx('btn.reset_short'));
-  const tb = S.profile.turbo || {}, hz0 = tb[name];
-  const setTurbo = hz => {
-    if (!S.profile.turbo) S.profile.turbo = {};
-    if (hz == null) delete S.profile.turbo[name]; else S.profile.turbo[name] = hz;
-    queuePatch({ turbo: { [name]: hz == null ? null : hz } });
-  };
-  const turboBox = h('div', { class: 'turbo' });
-  const buildTurbo = on => {
-    const kids = [check(tx('btn.turbo'), on, v => { setTurbo(v ? 10 : null); buildTurbo(v); })];
-    if (on) kids.push(slider(tx('btn.turbo_hz'), S.profile.turbo[name] || 10, 1, 30, 1, v => setTurbo(v), v => `${v} ${tx('btn.turbo_unit')}`));
-    turboBox.replaceChildren(...kids);
-  };
-  buildTurbo(hz0 !== undefined);
-  const mac = (S.profile.macros || {})[name];
-  const macroRow = h('div', { class: 'inline' }, h('span', { class: 'muted' }, mac ? tx('btn.macro_has', { mode: mac.mode }) : tx('btn.macro_hint')),
-    h('button', { type: 'button', onclick: () => { S.tab = 'macros'; renderTab(); } }, mac ? tx('btn.macro_edit') : tx('btn.macro_add')));
-  box.append(h('h3', {}, name), h('p', { class: 'muted' }, tx('btn.default_is', { v: def || '—' })),
-    h('div', { class: 'inline' }, inp, reset), turboBox, h('p', { class: 'muted' }, tx('btn.turbo_help')), macroRow);
-  return box;
+/** The last column: macro (▶) or turbo (⚡). */
+function extraText(/** @type {string} */ name) {
+  const macro = (S.profile.macros || {})[name];
+  if (macro) return `▶ ${macro.mode}`;
+  const hz = (S.profile.turbo || {})[name];
+  return hz ? `⚡ ${hz}` : '';
 }
 
-export function renderButtons(p, d) {
-  const bm = S.profile.button_map || {};
-  const dl = h('datalist', { id: 'targets' }, TARGETS.concat(KEY_TARGETS).map(t => h('option', { value: t })));
-  const rows = (d.inputs || []).map(([bit, name]) => {
-    const def = defaultTarget(d, name);
-    const tr = h('tr', { 'data-n': name, class: name === S.sel ? 'sel' : '', onclick: () => selectInput(name) },
-      h('td', { class: 'hex' }, h('button', { type: 'button', class: 'link', 'aria-pressed': name === S.sel, onclick: e => { e.stopPropagation(); selectInput(name); } }, name)),
-      h('td', { class: 'muted' }, def || '—'), h('td', { class: 'cur' }, targetText(bm, name) || '—'),
-      h('td', { class: 'muted' }, (S.profile.macros || {})[name] ? `▶ ${S.profile.macros[name].mode}` : (S.profile.turbo || {})[name] ? `⚡ ${S.profile.turbo[name]}` : ''));
-    return tr;
-  });
-  p.replaceChildren(h('p', { class: 'muted' }, tx('btn.help')),
-    dl, renderDetail(d),
-    h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, tx('btn.col_in')), h('th', {}, tx('btn.col_def')), h('th', {}, tx('btn.col_target')), h('th', {}, tx('btn.col_turbo')))), h('tbody', {}, rows)),
-    h('div', { class: 'inline' }, h('button', { onclick: guard(async () => {
-      if (!confirm(tx('btn.reset_all_confirm'))) return;
-      const patch = {}; for (const k of Object.keys(S.profile.button_map || {})) patch[k] = null;
-      queuePatch({ button_map: patch }); setTimeout(renderTab, 200);
-    }) }, tx('btn.reset_all'))));
+function inputRow(/** @type {Device} */ device, /** @type {string} */ name) {
+  const selectByButton = (/** @type {Event} */ event) => {
+    event.stopPropagation();
+    selectInput(name);
+  };
+  return h(
+    'tr',
+    { 'data-n': name, class: name === S.sel ? 'sel' : '', onclick: () => selectInput(name) },
+    h(
+      'td',
+      { class: 'hex' },
+      h('button', { type: 'button', class: 'link', 'aria-pressed': name === S.sel, onclick: selectByButton }, name),
+    ),
+    h('td', { class: 'muted' }, defaultTarget(device, name) || '—'),
+    h('td', { class: 'cur' }, targetText(S.profile.button_map || {}, name) || '—'),
+    h('td', { class: 'muted' }, extraText(name)),
+  );
+}
+
+function inputTable(/** @type {Device} */ device) {
+  const headings = [tx('btn.col_in'), tx('btn.col_def'), tx('btn.col_target'), tx('btn.col_turbo')];
+  return h(
+    'table',
+    {},
+    h(
+      'thead',
+      {},
+      h(
+        'tr',
+        {},
+        headings.map((text) => h('th', {}, text)),
+      ),
+    ),
+    h(
+      'tbody',
+      {},
+      (device.inputs || []).map(([, name]) => inputRow(device, name)),
+    ),
+  );
+}
+
+const resetAll = guard(async () => {
+  if (!confirm(tx('btn.reset_all_confirm'))) return;
+  const names = Object.keys(S.profile.button_map || {});
+  queuePatch({ button_map: Object.fromEntries(names.map((name) => [name, null])) });
+  setTimeout(renderTab, 200); // after the debounced patch has been applied
+});
+
+export function renderButtons(/** @type {HTMLElement} */ panel, /** @type {Device} */ device) {
+  const suggestions = TARGETS.concat(KEY_TARGETS).map((target) => h('option', { value: target }));
+  panel.replaceChildren(
+    h('p', { class: 'muted' }, tx('btn.help')),
+    h('datalist', { id: 'targets' }, suggestions),
+    renderInputEditor(device),
+    inputTable(device),
+    h('div', { class: 'inline' }, h('button', { onclick: resetAll }, tx('btn.reset_all'))),
+  );
 }

@@ -1,13 +1,21 @@
 {
   "name": "gamepad-remapd-web",
   "private": true,
-  "description": "Build of the Web UI stylesheet (Tailwind CSS). Not part of the Python package: only its output, src/gamepad_remapd/web/static/app.css, is shipped.",
+  "description": "Web UI tooling: the stylesheet build (Tailwind) and code checks. Not part of the Python package.",
   "scripts": {
     "build:css": "tailwindcss -i css/app.css -o ../src/gamepad_remapd/web/static/app.css --minify",
-    "watch:css": "tailwindcss -i css/app.css -o ../src/gamepad_remapd/web/static/app.css --watch"
+    "watch:css": "tailwindcss -i css/app.css -o ../src/gamepad_remapd/web/static/app.css --watch",
+    "format": "prettier --config prettier.json --write ../src/gamepad_remapd/web/static/js/pad-geometry.js ../src/gamepad_remapd/web/static/js/diagram.js ../src/gamepad_remapd/web/static/js/live-widgets.js ../src/gamepad_remapd/web/static/js/button-targets.js ../src/gamepad_remapd/web/static/js/input-editor.js ../src/gamepad_remapd/web/static/js/tab-buttons.js ../src/gamepad_remapd/web/static/js/picker-views.js ../src/gamepad_remapd/web/static/js/target-picker.js ../src/gamepad_remapd/web/static/js/device-reload.js ../src/gamepad_remapd/web/static/js/tab-device.js ../src/gamepad_remapd/web/static/js/device-hide.js ../src/gamepad_remapd/web/static/js/device-cards.js",
+    "check:format": "prettier --config prettier.json --check ../src/gamepad_remapd/web/static/js/pad-geometry.js ../src/gamepad_remapd/web/static/js/diagram.js ../src/gamepad_remapd/web/static/js/live-widgets.js ../src/gamepad_remapd/web/static/js/button-targets.js ../src/gamepad_remapd/web/static/js/input-editor.js ../src/gamepad_remapd/web/static/js/tab-buttons.js ../src/gamepad_remapd/web/static/js/picker-views.js ../src/gamepad_remapd/web/static/js/target-picker.js ../src/gamepad_remapd/web/static/js/device-reload.js ../src/gamepad_remapd/web/static/js/tab-device.js ../src/gamepad_remapd/web/static/js/device-hide.js ../src/gamepad_remapd/web/static/js/device-cards.js",
+    "check:types": "tsc -p tsconfig.json",
+    "lint": "cd .. && frontend/node_modules/.bin/eslint -c frontend/eslint.config.mjs src/gamepad_remapd/web/static/js/pad-geometry.js src/gamepad_remapd/web/static/js/diagram.js src/gamepad_remapd/web/static/js/live-widgets.js src/gamepad_remapd/web/static/js/button-targets.js src/gamepad_remapd/web/static/js/input-editor.js src/gamepad_remapd/web/static/js/tab-buttons.js src/gamepad_remapd/web/static/js/picker-views.js src/gamepad_remapd/web/static/js/target-picker.js src/gamepad_remapd/web/static/js/device-reload.js src/gamepad_remapd/web/static/js/tab-device.js src/gamepad_remapd/web/static/js/device-hide.js src/gamepad_remapd/web/static/js/device-cards.js",
+    "check": "npm run check:format && npm run check:types && npm run lint"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.1.0",
-    "tailwindcss": "^4.1.0"
+    "tailwindcss": "^4.1.0",
+    "prettier": "^3.6.0",
+    "typescript": "^5.9.0",
+    "eslint": "^9.0.0"
   }
 }

@@ -29,5 +29,9 @@ jobs:
           cd frontend
           npm install --no-audit --no-fund
           npm run build:css
+      - name: Web UI code checks (formatting, types, lint)
+        run: |
+          cd frontend
+          npm run check
       - name: The built file must exist and not be empty
         run: test -s src/gamepad_remapd/web/static/app.css

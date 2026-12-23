@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "target": "es2022",
+    "module": "es2022",
+    "moduleResolution": "bundler",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "strict": false
+  },
+  "files": ["types.d.ts"],
+  "include": ["../src/gamepad_remapd/web/static/js/*.js", "types.d.ts"]
+}

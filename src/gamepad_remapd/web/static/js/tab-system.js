@@ -2,7 +2,7 @@
 import { api, guard } from './api.js';
 import { h } from './dom.js';
 import { S, curDev } from './state.js';
-import { runSetupHide } from './tab-device.js';
+import { runSetupHide } from './device-hide.js';
 import { download } from './tab-profiles.js';
 
 /* ---------------------------------------------------------------- system */
