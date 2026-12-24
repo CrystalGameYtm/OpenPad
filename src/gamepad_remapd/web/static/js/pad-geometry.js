@@ -5,6 +5,14 @@ import { EXTRAS } from './state.js';
 export const PAD_WIDTH = 760;
 export const PAD_HEIGHT = 440;
 
+/* Outline of the controller body with its two grips (an SVG path, also drawn on the canvas through Path2D). */
+export const PAD_BODY =
+  'M180 85 C240 85 270 95 300 95 H460 C490 95 520 85 580 85 C660 85 690 140 710 240 C730 340 720 385 670 385 ' +
+  'C620 385 600 362 540 362 H220 C160 362 140 385 90 385 C40 385 30 340 50 240 C70 140 100 85 180 85 Z';
+
+/* The middle of the D-pad cross: decoration only. */
+export const PAD_DPAD_CENTER = { x: 270, y: 278, w: 30, h: 30 };
+
 /** @type {PadShape[]} Round shapes have a center and radius, the others are rectangles. */
 export const PAD_SHAPES = [
   { n: 'LT', x: 70, y: 14, w: 110, h: 24 },
@@ -14,7 +22,7 @@ export const PAD_SHAPES = [
   { n: 'LS', cx: 175, cy: 185, r: 60 },
   { n: 'RS', cx: 475, cy: 290, r: 60 },
   { n: 'UP', x: 270, y: 240, w: 30, h: 38 },
-  { n: 'DOWN', x: 270, y: 307, w: 30, h: 38 },
+  { n: 'DOWN', x: 270, y: 308, w: 30, h: 38 },
   { n: 'LEFT', x: 232, y: 278, w: 38, h: 30 },
   { n: 'RIGHT', x: 300, y: 278, w: 38, h: 30 },
   { n: 'A', cx: 585, cy: 232, r: 24 },

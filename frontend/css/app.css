@@ -9,6 +9,7 @@
  *   base.css        reset, body, headings, forms, tables, code
  *   layout.css      header, the two-column page, the diagram panel, tabs, profile bar
  *   components.css  badges, chips, cards, sliders, curve, bars, toast, protocol, selection, ...
+ *   picker.css      the visual target picker dialog
  *   responsive.css  narrow screens
  *
  * Automatic source scanning is OFF (source(none)). The scanner treats every word in js/ and index.html as a possible
@@ -24,4 +25,5 @@
 @import "./base.css" layer(components);
 @import "./layout.css" layer(components);
 @import "./components.css" layer(components);
+@import "./picker.css" layer(components);
 @import "./responsive.css" layer(components);

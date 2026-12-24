@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Target picker: redrawn mouse (one drawing with wheel and side buttons), gamepad body with grips and a solid D-pad cross (also on the live diagram). Its styles moved into the Tailwind sources (`frontend/css/picker.css`, built into `app.css`); `static/picker.css` is gone.
+- Target picker: the Keyboard page is now a full keyboard in its real shape (F-keys, main block, navigation and arrows, numpad, media keys), including right-hand modifiers, punctuation, Super and Menu.
+- Fixed: the picker had no styles (black gamepad and mouse) when its stylesheet was missing; a test now checks that everything the page refers to is present.
 - **Web UI code cleanup, first part** (Device and Buttons tabs, gamepad diagram, target picker): long nested expressions are split into named functions, the large files into smaller modules, with comments and JSDoc types. No visible change. `frontend/` gained `npm run check` (Prettier, TypeScript type check of JSDoc, ESLint), run in CI for the cleaned files.
 - Fixed: reopening "Pick…" right after Apply showed the previous target instead of the new one.
 - **Diagnostics → Latency: report arrival statistics.** A second card shows how evenly the pad sends reports: reports per second now, the longest pause in the last second and since reset, and counts of pauses over 20/50/100 ms. It tells apart "the program is slow" (processing time, the first card) from "the reports arrive late" (Bluetooth, radio interference, the pad). Timing is taken before the pipeline lock.

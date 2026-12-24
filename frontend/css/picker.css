@@ -1,0 +1,29 @@
+/* Visual target picker (js/target-picker.js, js/picker-views.js): the dialog, the SVG gamepad and mouse, the keyboard. */
+dialog.picker { @apply bg-surface text-fg rounded-[10px] p-[14px] overflow-auto max-h-[94vh]; border: 1px solid var(--line); width: min(980px, 96vw); }
+dialog.picker::backdrop { background: rgba(0, 0, 0, .5); }
+.picker h3 { @apply mt-0 mb-[4px] text-[16px]; }
+.picker .pk-body { @apply my-[8px]; }
+.picker .pk-sel { @apply flex flex-wrap items-center gap-[6px] mt-[8px] min-h-[30px]; }
+.picker .pk-spacer { @apply flex-1; }
+
+/* drawings: gamepad and mouse */
+.picker .pk-pad { @apply block w-full h-auto max-h-[56vh]; }
+.picker .pk-mouse-svg { @apply block w-full max-w-[420px] h-auto mx-auto; }
+.picker .pk-shape { fill: var(--pad); stroke: var(--line); stroke-width: 1.5; }
+.picker .pk-btn { @apply cursor-pointer outline-none; }
+.picker .pk-btn :is(circle, rect, path) { fill: var(--bg); stroke: var(--muted); stroke-width: 1.2; }
+.picker .pk-btn text { @apply pointer-events-auto; fill: var(--text); font: 600 13px var(--font-ui); }
+.picker .pk-btn:hover :is(circle, rect, path) { stroke: var(--accent); stroke-width: 2; }
+.picker .pk-btn:focus-visible :is(circle, rect, path) { stroke: var(--accent); stroke-width: 3; }
+.picker .pk-btn.on :is(circle, rect, path) { fill: var(--lit); stroke: var(--panel); stroke-width: 2; }
+.picker .pk-btn.on text.inside { fill: var(--accent-ink); }
+.picker .pk-btn path.pk-lead-line { fill: none; stroke: var(--muted); stroke-width: 1; }
+.picker .pk-btn.on text.outside { fill: var(--accent); }
+
+/* keyboard: a grid with 4 columns per key unit (see js/keyboard-layout.js); it scrolls on narrow screens */
+.picker .pk-scroll { @apply overflow-x-auto pb-[2px]; }
+.picker .pk-kbd { @apply grid min-w-[760px]; grid-template-columns: repeat(var(--pk-columns), minmax(0, 1fr)); grid-template-rows: 34px 8px repeat(5, 38px); }
+.picker .pk-row { @apply flex flex-wrap gap-[4px] mt-[8px]; }
+.picker .pk-key { @apply flex items-center justify-center min-w-[46px] min-h-[30px] rounded-[6px]; font: 12px var(--font-ui); border-bottom-width: 3px; }
+.picker .pk-kbd .pk-key { @apply m-[2px] min-w-0 px-[2px] py-0 overflow-hidden whitespace-nowrap; }
+.picker .pk-key.on { @apply bg-lit text-accent-ink; border-color: var(--lit); }

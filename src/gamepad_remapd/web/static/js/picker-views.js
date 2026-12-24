@@ -2,7 +2,10 @@
 /* The three pages of the target picker: gamepad, keyboard, mouse.
  * Each view gets `picker.bind(element, target)` to make an element clickable and highlighted when selected. */
 import { h } from './dom.js';
-import { PAD_HEIGHT, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
+import { KEYBOARD_COLUMNS, KEYBOARD_ROWS, MEDIA_KEYS } from './keyboard-layout.js';
+import { PAD_BODY, PAD_DPAD_CENTER, PAD_HEIGHT, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
+
+/** @typedef {import('./keyboard-layout.js').KeyItem} KeyItem */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -23,9 +26,19 @@ function svg(tag, attrs, ...kids) {
   return element;
 }
 
-/** Centered SVG text. */
-const caption = (/** @type {number} */ x, /** @type {number} */ y, /** @type {string} */ text) =>
-  svg('text', { x, y, 'text-anchor': 'middle', 'dominant-baseline': 'central' }, text);
+/** SVG text, vertically centered. `inside` marks text drawn on top of a button (it changes color when selected). */
+const caption = (
+  /** @type {number} */ x,
+  /** @type {number} */ y,
+  /** @type {string} */ text,
+  anchor = 'middle',
+  inside = true,
+) =>
+  svg(
+    'text',
+    { x, y, 'text-anchor': anchor, 'dominant-baseline': 'central', class: inside ? 'inside' : 'outside' },
+    text,
+  );
 
 /**
  * A clickable SVG group.
@@ -40,122 +53,127 @@ function svgButton(picker, target, ariaLabel, ...parts) {
 }
 
 /** A keyboard-style HTML button. */
-function keyButton(
-  /** @type {Picker} */ picker,
-  /** @type {string} */ target,
-  /** @type {string} */ text,
-  wide = false,
-) {
-  const button = h('button', { type: 'button', class: wide ? 'pk-key wide' : 'pk-key' }, text);
+function keyButton(/** @type {Picker} */ picker, /** @type {string} */ target, /** @type {string} */ text) {
+  const button = h('button', { type: 'button', class: 'pk-key', title: target }, text);
   return picker.bind(button, target);
 }
 
 /* ---------------------------------------------------------------- gamepad */
+/* Captions of the small buttons, where the full name does not fit. */
+const SHORT_LABELS = { BACK: '⧉', START: '☰', GUIDE: 'G', UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→' };
+
 export function padView(/** @type {Picker} */ picker) {
   const buttons = PAD_SHAPES.map((s) => {
     const shape = s.r
       ? svg('circle', { cx: s.cx, cy: s.cy, r: s.r })
       : svg('rect', { x: s.x, y: s.y, width: s.w, height: s.h, rx: 6 });
-    const text = s.r ? caption(s.cx, s.cy, s.n) : caption(s.x + s.w / 2, s.y + s.h / 2, s.n);
+    const label = SHORT_LABELS[s.n] || s.n;
+    const text = s.r ? caption(s.cx, s.cy, label) : caption(s.x + s.w / 2, s.y + s.h / 2, label);
     return svgButton(picker, s.n, s.n, shape, text);
   });
   return svg(
     'svg',
     { viewBox: `0 0 ${PAD_WIDTH} ${PAD_HEIGHT}`, class: 'pk-pad', role: 'group', 'aria-label': tx('pick.tab_pad') },
-    svg('rect', { class: 'pk-body-shape', x: 40, y: 90, width: 680, height: 290, rx: 120 }),
+    svg('path', { class: 'pk-shape', d: PAD_BODY }),
+    svg('rect', {
+      class: 'pk-shape',
+      x: PAD_DPAD_CENTER.x,
+      y: PAD_DPAD_CENTER.y,
+      width: PAD_DPAD_CENTER.w,
+      height: PAD_DPAD_CENTER.h,
+    }),
     buttons,
   );
 }
 
 /* ---------------------------------------------------------------- keyboard */
-/* Letter rows with their left offset in px, like a real keyboard. */
-const LETTER_ROWS = /** @type {[string, number][]} */ ([
-  ['1234567890', 0],
-  ['QWERTYUIOP', 12],
-  ['ASDFGHJKL', 24],
-  ['ZXCVBNM', 40],
-]);
+/* Where each block starts and which row of the grid each layout row takes (row 2 is the gap under F1–F12). */
+const BLOCK_START = { main: 1, nav: 63, pad: 77 };
+const GRID_ROWS = [1, 3, 4, 5, 6, 7];
 
-/* [target, caption] of the keys that are not a letter or a digit. */
-const NAMED_KEYS = [
-  ['KEY_ESC', 'Esc'],
-  ['KEY_TAB', 'Tab'],
-  ['KEY_LEFTSHIFT', 'Shift'],
-  ['KEY_LEFTCTRL', 'Ctrl'],
-  ['KEY_LEFTALT', 'Alt'],
-  ['KEY_SPACE', 'Space'],
-  ['KEY_ENTER', 'Enter'],
-  ['KEY_BACKSPACE', '⌫'],
-  ['KEY_DELETE', 'Del'],
-  ['KEY_INSERT', 'Ins'],
-  ['KEY_HOME', 'Home'],
-  ['KEY_END', 'End'],
-  ['KEY_PAGEUP', 'PgUp'],
-  ['KEY_PAGEDOWN', 'PgDn'],
-  ['KEY_UP', '↑'],
-  ['KEY_DOWN', '↓'],
-  ['KEY_LEFT', '←'],
-  ['KEY_RIGHT', '→'],
-  ['KEY_GRAVE', '`'],
-  ['KEY_MINUS', '-'],
-  ['KEY_EQUAL', '='],
-  ['KEY_COMMA', ','],
-  ['KEY_DOT', '.'],
-  ['KEY_SLASH', '/'],
-  ['KEY_VOLUMEDOWN', 'Vol−'],
-  ['KEY_VOLUMEUP', 'Vol+'],
-  ['KEY_MUTE', 'Mute'],
-  ['KEY_PREVIOUSSONG', '⏮'],
-  ['KEY_PLAYPAUSE', '⏯'],
-  ['KEY_NEXTSONG', '⏭'],
-];
+/** Place the keys of one block of one row on the grid. */
+function placeKeys(/** @type {Picker} */ picker, /** @type {KeyItem[]} */ items, /** @type {number} */ column, row) {
+  const keys = [];
+  for (const item of items) {
+    if (typeof item === 'number') {
+      column += item;
+      continue;
+    }
+    const [name, text, columns = 4, rows = 1] = item;
+    const key = /** @type {HTMLElement} */ (keyButton(picker, 'KEY_' + name, text));
+    key.style.gridColumn = `${column} / span ${columns}`;
+    key.style.gridRow = `${row} / span ${rows}`;
+    keys.push(key);
+    column += columns;
+  }
+  return keys;
+}
 
 export function keyboardView(/** @type {Picker} */ picker) {
-  const functionKeys = Array.from({ length: 12 }, (_, i) => keyButton(picker, `KEY_F${i + 1}`, `F${i + 1}`));
-  const letterRows = LETTER_ROWS.map(([letters, offset]) => {
-    const keys = [...letters].map((letter) => keyButton(picker, 'KEY_' + letter, letter));
-    return h('div', { class: 'pk-row', style: `padding-left:${offset}px` }, keys);
-  });
-  const namedKeys = NAMED_KEYS.map(([target, text]) => keyButton(picker, target, text, true));
-  return h(
-    'div',
-    { class: 'pk-kbd' },
-    h('div', { class: 'pk-row' }, functionKeys),
-    letterRows,
-    h('div', { class: 'pk-row pk-wrap' }, namedKeys),
+  const keys = KEYBOARD_ROWS.flatMap((blocks, i) =>
+    Object.entries(BLOCK_START).flatMap(([block, start]) => placeKeys(picker, blocks[block], start, GRID_ROWS[i])),
   );
+  const grid = h('div', { class: 'pk-kbd' }, keys);
+  grid.style.setProperty('--pk-columns', String(KEYBOARD_COLUMNS));
+  const media = MEDIA_KEYS.map(([name, text]) => keyButton(picker, 'KEY_' + name, text));
+  return h('div', {}, h('div', { class: 'pk-scroll' }, grid), h('div', { class: 'pk-row' }, media));
 }
 
 /* ---------------------------------------------------------------- mouse */
-/* Outline path and caption position of each mouse button. */
+/* One drawing of a mouse seen from above. Left and right carry their names inside; the small parts
+ * (wheel, side buttons) get a name next to them with a leader line. SIDE is "back", EXTRA is "forward". */
 const MOUSE_PARTS = () => [
-  { target: 'MOUSE_LEFT', name: tx('pick.m_left'), path: 'M60 20 H100 V90 H20 V60 Q20 25 60 20 Z', at: [62, 62] },
-  { target: 'MOUSE_RIGHT', name: tx('pick.m_right'), path: 'M104 20 Q145 25 145 60 V90 H104 Z', at: [126, 62] },
-  { target: 'MOUSE_MIDDLE', name: tx('pick.m_middle'), path: 'M92 30 H112 V70 H92 Z', at: [102, 50] },
-  { target: 'MOUSE_SIDE', name: tx('pick.m_side'), path: 'M2 100 H20 V135 H2 Z', at: [11, 118] },
-  { target: 'MOUSE_EXTRA', name: tx('pick.m_extra'), path: 'M2 140 H20 V175 H2 Z', at: [11, 158] },
+  {
+    target: 'MOUSE_LEFT',
+    name: tx('pick.m_left'),
+    shape: () => svg('path', { d: 'M156 20 C105 22 72 60 70 130 V146 H156 Z' }),
+    text: { x: 108, y: 110 },
+  },
+  {
+    target: 'MOUSE_RIGHT',
+    name: tx('pick.m_right'),
+    shape: () => svg('path', { d: 'M164 20 C215 22 248 60 250 130 V146 H164 Z' }),
+    text: { x: 212, y: 110 },
+  },
+  {
+    target: 'MOUSE_MIDDLE',
+    name: tx('pick.m_middle'),
+    shape: () => svg('rect', { x: 147, y: 48, width: 26, height: 62, rx: 13 }),
+    text: { x: 160, y: -6, anchor: 'middle', line: 'M160 48 V6' },
+  },
+  {
+    target: 'MOUSE_EXTRA',
+    name: tx('pick.m_extra'),
+    shape: () => svg('rect', { x: 62, y: 158, width: 22, height: 46, rx: 8 }),
+    text: { x: 40, y: 172, anchor: 'end', line: 'M62 178 L44 173' },
+  },
+  {
+    target: 'MOUSE_SIDE',
+    name: tx('pick.m_side'),
+    shape: () => svg('rect', { x: 62, y: 210, width: 22, height: 46, rx: 8 }),
+    text: { x: 40, y: 244, anchor: 'end', line: 'M62 236 L44 243' },
+  },
 ];
 
 export function mouseView(/** @type {Picker} */ picker) {
-  const parts = MOUSE_PARTS();
-  const drawing = parts.map((part) =>
+  const buttons = MOUSE_PARTS().map(({ target, name, shape, text }) =>
     svgButton(
       picker,
-      part.target,
-      part.name,
-      svg('path', { d: part.path }),
-      caption(part.at[0], part.at[1], part.name.slice(0, 1)),
+      target,
+      name,
+      shape(),
+      ...(text.line ? [svg('path', { class: 'pk-lead-line', d: text.line })] : []),
+      caption(text.x, text.y, name, text.anchor, !text.line),
     ),
   );
-  const list = parts.map((part) => keyButton(picker, part.target, part.name, true));
   return h(
     'div',
-    { class: 'pk-mouse' },
+    {},
     svg(
       'svg',
-      { viewBox: '0 0 165 200', class: 'pk-mouse-svg', role: 'group', 'aria-label': tx('pick.tab_mouse') },
-      drawing,
+      { viewBox: '-70 -18 460 352', class: 'pk-mouse-svg', role: 'group', 'aria-label': tx('pick.tab_mouse') },
+      svg('path', { class: 'pk-shape', d: 'M70 150 H250 V230 C250 292 212 326 160 326 C108 326 70 292 70 230 Z' }),
+      buttons,
     ),
-    h('div', { class: 'pk-row pk-wrap' }, list),
   );
 }

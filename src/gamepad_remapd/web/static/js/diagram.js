@@ -3,7 +3,7 @@
 import { toast } from './api.js';
 import { $ } from './dom.js';
 import { updateLiveWidgets } from './live-widgets.js';
-import { PAD_HEIGHT, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
+import { PAD_BODY, PAD_DPAD_CENTER, PAD_HEIGHT, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
 import { S, curDev } from './state.js';
 import { selectInput } from './tab-buttons.js';
 
@@ -88,13 +88,14 @@ function label(
 
 /* ---------------------------------------------------------------- parts of the pad */
 function drawBody() {
-  g.beginPath();
-  g.roundRect(40, 80, 680, 300, 110);
+  const body = new Path2D(PAD_BODY);
   g.fillStyle = color('--pad');
-  g.fill();
+  g.fill(body);
   g.strokeStyle = color('--line');
   g.lineWidth = 2;
-  g.stroke();
+  g.stroke(body);
+  const { x, y, w, h } = PAD_DPAD_CENTER;
+  roundedRect(x, y, w, h, 0, color('--line'));
 }
 
 /**

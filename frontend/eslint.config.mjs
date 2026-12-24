@@ -7,7 +7,7 @@ export default [
       sourceType: 'module',
       globals: {
         window: 'readonly', document: 'readonly', location: 'readonly', fetch: 'readonly', CSS: 'readonly',
-        Node: 'readonly', Element: 'readonly', SVGElement: 'readonly', WebSocket: 'readonly',
+        Node: 'readonly', Element: 'readonly', SVGElement: 'readonly', Path2D: 'readonly', WebSocket: 'readonly',
         setTimeout: 'readonly', clearTimeout: 'readonly', setInterval: 'readonly', clearInterval: 'readonly',
         requestAnimationFrame: 'readonly', getComputedStyle: 'readonly', matchMedia: 'readonly',
         addEventListener: 'readonly', confirm: 'readonly', prompt: 'readonly', alert: 'readonly',
