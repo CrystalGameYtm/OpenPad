@@ -3,7 +3,7 @@
  * Each view gets `picker.bind(element, target)` to make an element clickable and highlighted when selected. */
 import { h } from './dom.js';
 import { KEYBOARD_COLUMNS, KEYBOARD_ROWS, MEDIA_KEYS } from './keyboard-layout.js';
-import { PAD_BODY, PAD_DPAD_CENTER, PAD_HEIGHT, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
+import { PAD_BODY, PAD_DPAD_CENTER, PAD_HEIGHT, PAD_ICONS, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
 
 /** @typedef {import('./keyboard-layout.js').KeyItem} KeyItem */
 
@@ -60,7 +60,7 @@ function keyButton(/** @type {Picker} */ picker, /** @type {string} */ target, /
 
 /* ---------------------------------------------------------------- gamepad */
 /* Captions of the small buttons, where the full name does not fit. */
-const SHORT_LABELS = { BACK: '⧉', START: '☰', GUIDE: 'G', UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→' };
+const SHORT_LABELS = { GUIDE: 'G', UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→' };
 
 export function padView(/** @type {Picker} */ picker) {
   const buttons = PAD_SHAPES.map((s) => {
@@ -68,7 +68,10 @@ export function padView(/** @type {Picker} */ picker) {
       ? svg('circle', { cx: s.cx, cy: s.cy, r: s.r })
       : svg('rect', { x: s.x, y: s.y, width: s.w, height: s.h, rx: 6 });
     const label = SHORT_LABELS[s.n] || s.n;
-    const text = s.r ? caption(s.cx, s.cy, label) : caption(s.x + s.w / 2, s.y + s.h / 2, label);
+    const center = s.r ? [s.cx, s.cy] : [s.x + s.w / 2, s.y + s.h / 2];
+    const text = PAD_ICONS[s.n]
+      ? svg('path', { class: 'pk-icon', d: PAD_ICONS[s.n], transform: `translate(${center[0]} ${center[1]})` })
+      : caption(center[0], center[1], label);
     return svgButton(picker, s.n, s.n, shape, text);
   });
   return svg(

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Fixed: the Back and Start icons on the gamepad drawings were off center (they were font symbols); they are now drawn shapes.
 - Target picker: redrawn mouse (one drawing with wheel and side buttons), gamepad body with grips and a solid D-pad cross (also on the live diagram). Its styles moved into the Tailwind sources (`frontend/css/picker.css`, built into `app.css`); `static/picker.css` is gone.
 - Target picker: the Keyboard page is now a full keyboard in its real shape (F-keys, main block, navigation and arrows, numpad, media keys), including right-hand modifiers, punctuation, Super and Menu.
 - Fixed: the picker had no styles (black gamepad and mouse) when its stylesheet was missing; a test now checks that everything the page refers to is present.

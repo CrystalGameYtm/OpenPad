@@ -3,15 +3,15 @@
 import { toast } from './api.js';
 import { $ } from './dom.js';
 import { updateLiveWidgets } from './live-widgets.js';
-import { PAD_BODY, PAD_DPAD_CENTER, PAD_HEIGHT, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
+import { PAD_BODY, PAD_DPAD_CENTER, PAD_HEIGHT, PAD_ICONS, PAD_SHAPES, PAD_WIDTH } from './pad-geometry.js';
 import { S, curDev } from './state.js';
 import { selectInput } from './tab-buttons.js';
 
 const canvas = /** @type {HTMLCanvasElement} */ ($('#pad'));
 const g = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
 
-/* Symbols drawn on the small system buttons. */
-const SYSTEM_LABELS = { BACK: '⧉', START: '☰', GUIDE: 'G' };
+/* Text on the system button that has no icon. */
+const SYSTEM_LABELS = { GUIDE: 'G' };
 
 /* ---------------------------------------------------------------- theme colors */
 /** @type {CSSStyleDeclaration | null} */
@@ -134,6 +134,21 @@ function drawStick(shape, position, rawPosition, config, pressed) {
   circle(cx + position[0] * travel, cy + position[1] * travel, 9, pressed ? color('--lit') : color('--text'));
 }
 
+/** An icon from PAD_ICONS in the middle of a round button. */
+function icon(
+  /** @type {string} */ path,
+  /** @type {number} */ x,
+  /** @type {number} */ y,
+  /** @type {boolean} */ active,
+) {
+  g.save();
+  g.translate(x, y);
+  g.strokeStyle = active ? color('--accent-ink') : color('--muted');
+  g.lineWidth = 1.6;
+  g.stroke(new Path2D(path));
+  g.restore();
+}
+
 /** Everything that is just "lit or not": bumpers, D-pad, face, system and extra buttons. */
 function drawButton(/** @type {PadShape} */ shape, /** @type {boolean} */ pressed) {
   const { n, x = 0, y = 0, w = 0, h = 0, cx = 0, cy = 0, r } = shape;
@@ -143,7 +158,8 @@ function drawButton(/** @type {PadShape} */ shape, /** @type {boolean} */ presse
 
   if (r) {
     circle(cx, cy, r, fill, color('--line'));
-    label(caption, cx, cy, pressed);
+    if (PAD_ICONS[n]) icon(PAD_ICONS[n], cx, cy, pressed);
+    else label(caption, cx, cy, pressed);
     return;
   }
   roundedRect(x, y, w, h, isDpad ? 5 : 8, fill, color('--line'));

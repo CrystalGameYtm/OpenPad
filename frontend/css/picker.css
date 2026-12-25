@@ -19,6 +19,8 @@ dialog.picker::backdrop { background: rgba(0, 0, 0, .5); }
 .picker .pk-btn.on text.inside { fill: var(--accent-ink); }
 .picker .pk-btn path.pk-lead-line { fill: none; stroke: var(--muted); stroke-width: 1; }
 .picker .pk-btn.on text.outside { fill: var(--accent); }
+.picker .pk-btn path.pk-icon { fill: none; stroke: var(--text); stroke-width: 1.6; }
+.picker .pk-btn.on path.pk-icon { stroke: var(--accent-ink); }
 
 /* keyboard: a grid with 4 columns per key unit (see js/keyboard-layout.js); it scrolls on narrow screens */
 .picker .pk-scroll { @apply overflow-x-auto pb-[2px]; }

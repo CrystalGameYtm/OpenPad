@@ -13,6 +13,13 @@ export const PAD_BODY =
 /* The middle of the D-pad cross: decoration only. */
 export const PAD_DPAD_CENTER = { x: 270, y: 278, w: 30, h: 30 };
 
+/* Icons of the Back (two windows) and Start (three lines) buttons, as SVG paths centered on 0,0.
+ * Drawn rather than typed: font symbols like "⧉" sit off center and differ from system to system. */
+export const PAD_ICONS = {
+  BACK: 'M-2.5 2.5 H-6.5 V-6.5 H2.5 V-2.5 M-2.5 -2.5 H6.5 V6.5 H-2.5 Z',
+  START: 'M-6 -4.5 H6 M-6 0 H6 M-6 4.5 H6',
+};
+
 /** @type {PadShape[]} Round shapes have a center and radius, the others are rectangles. */
 export const PAD_SHAPES = [
   { n: 'LT', x: 70, y: 14, w: 110, h: 24 },
