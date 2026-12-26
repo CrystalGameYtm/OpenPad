@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- **Web UI code cleanup, second part** (all remaining tabs, header, data loading, translations): the same treatment as in the first part; the profile bar, the macro text format, the sniffer and the statistics are now separate modules. No visible change. `npm run check` now covers every script of the Web UI.
+- Fixed: in Macros a step without a hold time was shown as `tap A undefined` (a newly added macro), and saving that text failed.
+- Fixed: in Triggers, moving a stage threshold right after editing its targets brought the old targets back.
+- Fixed: in Triggers, changing the mode after moving a slider on that tab showed the previous mode.
+- Fixed: in Gyro, the mouse sensitivity slider appeared only after switching tabs.
 - Fixed: the Back and Start icons on the gamepad drawings were off center (they were font symbols); they are now drawn shapes.
 - Target picker: redrawn mouse (one drawing with wheel and side buttons), gamepad body with grips and a solid D-pad cross (also on the live diagram). Its styles moved into the Tailwind sources (`frontend/css/picker.css`, built into `app.css`); `static/picker.css` is gone.
 - Target picker: the Keyboard page is now a full keyboard in its real shape (F-keys, main block, navigation and arrows, numpad, media keys), including right-hand modifiers, punctuation, Super and Menu.
@@ -9,6 +14,8 @@
 - Fixed: reopening "Pick…" right after Apply showed the previous target instead of the new one.
 - **Diagnostics → Latency: report arrival statistics.** A second card shows how evenly the pad sends reports: reports per second now, the longest pause in the last second and since reset, and counts of pauses over 20/50/100 ms. It tells apart "the program is slow" (processing time, the first card) from "the reports arrive late" (Bluetooth, radio interference, the pad). Timing is taken before the pipeline lock.
 - **Visual target picker** (Buttons tab, "Pick…" next to the target field): a dialog with Gamepad / Keyboard / Mouse tabs. Click a gamepad button, a key or a mouse button to add it as a target (click again to remove); several targets make a combination (`A,RT`). "Disable the button" sets `NONE`, "Clear" returns the default. The text field stays and is kept in sync. Checked in Chromium (Gamepad/Keyboard/Mouse tabs, apply); per-protocol output diagrams (DS4 etc.) are a later step.
+
+## 0.3.0 — December 2026
 - **Fix: Ctrl+C / stop printed `InvalidStateError` from aiohttp** (seen on Python 3.15): `web.run_app` raised its `GracefulExit` inside whatever task was running, so a request in flight (the page polls) broke aiohttp's own handler. The Web process now handles SIGINT/SIGTERM itself and shuts down with a bounded wait (5 s).
 - **Fix: "--- Logging error ---" with `xinput_backend: "usb"`**: the "no access to the USB node" warning mixed `{0}` and logging arguments and raised a `TypeError` inside the logger. A test now forbids this pattern everywhere.
 - **Shell completion** (bash, zsh, fish, PowerShell): `gamepad-remapd completion [SHELL]` prints a script generated from the real parser (commands, options, fixed choices, file paths); `completion --install` puts it in the standard user folder (fish: `~/.config/fish/completions/`, bash: `~/.local/share/bash-completion/completions/`, zsh: `~/.local/share/zsh/site-functions/`; PowerShell prints a profile line). `install.sh` installs it and `update` refreshes an installed one. Checked with real bash; the fish, zsh and PowerShell scripts are generated the same way but not run in a real shell by the author.

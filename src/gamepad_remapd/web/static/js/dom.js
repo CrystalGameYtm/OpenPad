@@ -1,20 +1,55 @@
+// @ts-check
 /* DOM helpers: element builder h(), the $ selector. Device data never goes into innerHTML (strict CSP). */
 
-export const $ = (s, r = document) => r.querySelector(s);
-/* replaceChildren without "null"/"false" in the DOM: empty values are simply skipped. */
-const _rc = Element.prototype.replaceChildren;
-Element.prototype.replaceChildren = function (...k) { _rc.apply(this, k.flat(Infinity).filter(x => x != null && x !== false)); };
-export function h(tag, props, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (k === 'class') e.className = v;
-    else if (k === 'style' && typeof v === 'string') {   // CSP forbids the style attribute: we set it via CSSOM
-      for (const decl of v.split(';')) { const i = decl.indexOf(':'); if (i > 0) e.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim()); }
+/**
+ * The first element that matches the selector.
+ * @param {string} selector
+ * @param {ParentNode} [root]
+ * @returns {any}
+ */
+export const $ = (selector, root = document) => root.querySelector(selector);
+
+/* replaceChildren without "null"/"false" in the DOM: nested arrays are flattened, empty values are skipped. */
+const nativeReplaceChildren = Element.prototype.replaceChildren;
+Element.prototype.replaceChildren = function (...children) {
+  nativeReplaceChildren.apply(
+    this,
+    children.flat(Infinity).filter((child) => child != null && child !== false),
+  );
+};
+
+/* CSP forbids the style attribute, so a "a:b;c:d" string is applied through CSSOM. */
+function applyStyle(element, style) {
+  for (const declaration of style.split(';')) {
+    const colon = declaration.indexOf(':');
+    if (colon > 0) {
+      element.style.setProperty(declaration.slice(0, colon).trim(), declaration.slice(colon + 1).trim());
     }
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else if (v === true) e.setAttribute(k, '');
-    else if (v !== false && v != null) e.setAttribute(k, v);
   }
-  for (const c of kids.flat(Infinity)) if (c != null && c !== false) e.append(c instanceof Node ? c : String(c));
-  return e;
+}
+
+function setProperty(element, name, value) {
+  if (name === 'class') element.className = value;
+  else if (name === 'style' && typeof value === 'string') applyStyle(element, value);
+  else if (name.startsWith('on')) element.addEventListener(name.slice(2), value);
+  else if (value === true) element.setAttribute(name, '');
+  else if (value !== false && value != null) element.setAttribute(name, value);
+}
+
+/**
+ * Builds an element: h('button', { class: 'primary', onclick: save }, 'Save').
+ * Properties named on* are event listeners; false/null values and children are skipped.
+ * @param {string} tag
+ * @param {Record<string, any> | null} [props]
+ * @param {...any} children nodes, text, or (nested) arrays of them
+ * @returns {any}
+ */
+export function h(tag, props, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(props || {})) setProperty(element, name, value);
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    element.append(child instanceof Node ? child : String(child));
+  }
+  return element;
 }

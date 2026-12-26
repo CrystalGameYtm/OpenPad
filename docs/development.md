@@ -119,11 +119,17 @@ application as plain ES modules in `js/` (no bundler, no dependencies; the CSP a
 | `dom.js`, `state.js`, `api.js` | `h()` / `$`, the shared state `S` and constants, REST calls / toast / error guard |
 | `data.js` | loading devices and profiles, the debounced profile patch queue, WebSocket events |
 | `header.js`, `tabs.js`, `widgets.js` | header and badges, tab bar and routing, slider / checkbox / curve editor |
-| `tab-*.js` | one module per tab (device, buttons, sticks, triggers, gyro, profiles, diag, system) |
+| `profile-bar.js`, `download.js` | the profile bar with apply/save, saving a text as a file |
+| `macro-text.js` | the text form of a macro (`tap A 50`) and back |
+| `stats.js`, `sniffer.js` | the two views of the Diagnostics tab |
+| `tab-*.js` | one module per tab (device, buttons, macros, sticks, triggers, gyro, profiles, diag, system) |
 | `diagram.js` | the live gamepad canvas: drawing, clicks, selection ring |
 
 Modules import each other only for functions that are called later, so the circular imports (`data` ↔ `tabs` ↔ `tab-*`) are safe. Device data is
 never put into `innerHTML`.
+
+`cd frontend && npm run check` runs Prettier, the TypeScript check of the JSDoc types (`frontend/types.d.ts`) and ESLint over these files;
+`npm run format` rewrites them.
 
 ## Stylesheet (Tailwind CSS)
 

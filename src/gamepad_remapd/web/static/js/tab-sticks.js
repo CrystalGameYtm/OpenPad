@@ -1,26 +1,55 @@
+// @ts-check
 /* Sticks tab. */
 import { queuePatch } from './data.js';
 import { h } from './dom.js';
 import { S } from './state.js';
 import { check, curveEditor, slider } from './widgets.js';
 
-function stickCard(title, side, cfg) {
-  const P = k => v => queuePatch({ sticks: { [side]: { [k]: v } } });
-  return h('div', { class: 'card' }, h('h2', {}, title),
-    slider(tx('stick.inner_dz'), cfg.inner_deadzone, 0, 0.9, 0.01, P('inner_deadzone')),
-    slider(tx('stick.outer_dz'), cfg.outer_deadzone, 0.1, 1, 0.01, P('outer_deadzone')),
-    slider(tx('common.sensitivity'), cfg.sensitivity, 0.1, 4, 0.05, P('sensitivity')),
-    h('div', { class: 'inline' },
-      h('select', { 'aria-label': tx('stick.shape'), onchange: e => P('shape')(e.target.value) },
-        ['radial', 'axial'].map(s => h('option', { value: s, selected: s === cfg.shape }, s === 'radial' ? tx('stick.radial') : tx('stick.axial')))),
-      check(tx('stick.invert_x'), cfg.invert_x, P('invert_x')), check(tx('stick.invert_y'), cfg.invert_y, P('invert_y')),
-      check('X↔Y', cfg.swap_xy, P('swap_xy'))),
-    curveEditor(cfg.curve, P('curve')));
+/**
+ * @param {string} title
+ * @param {'left' | 'right'} side
+ * @param {StickConfig} config
+ */
+function stickCard(title, side, config) {
+  const set = (key) => (value) => queuePatch({ sticks: { [side]: { [key]: value } } });
+  const shapes = [
+    ['radial', tx('stick.radial')],
+    ['axial', tx('stick.axial')],
+  ];
+  const shape = h(
+    'select',
+    { 'aria-label': tx('stick.shape'), onchange: (e) => set('shape')(e.target.value) },
+    shapes.map(([value, text]) => h('option', { value, selected: value === config.shape }, text)),
+  );
+  return h(
+    'div',
+    { class: 'card' },
+    h('h2', {}, title),
+    slider(tx('stick.inner_dz'), config.inner_deadzone, 0, 0.9, 0.01, set('inner_deadzone')),
+    slider(tx('stick.outer_dz'), config.outer_deadzone, 0.1, 1, 0.01, set('outer_deadzone')),
+    slider(tx('common.sensitivity'), config.sensitivity, 0.1, 4, 0.05, set('sensitivity')),
+    h(
+      'div',
+      { class: 'inline' },
+      shape,
+      check(tx('stick.invert_x'), config.invert_x, set('invert_x')),
+      check(tx('stick.invert_y'), config.invert_y, set('invert_y')),
+      check('X↔Y', config.swap_xy, set('swap_xy')),
+    ),
+    curveEditor(config.curve, set('curve')),
+  );
 }
 
-export function renderSticks(p) {
-  const pr = S.profile;
-  p.replaceChildren(stickCard(tx('stick.left'), 'left', pr.sticks.left), stickCard(tx('stick.right'), 'right', pr.sticks.right),
-    h('div', { class: 'card' }, h('h2', {}, tx('common.general')),
-      check(tx('sticks.swap'), pr.swap_sticks, v => queuePatch({ swap_sticks: v }))));
+export function renderSticks(panel) {
+  const profile = S.profile;
+  panel.replaceChildren(
+    stickCard(tx('stick.left'), 'left', profile.sticks.left),
+    stickCard(tx('stick.right'), 'right', profile.sticks.right),
+    h(
+      'div',
+      { class: 'card' },
+      h('h2', {}, tx('common.general')),
+      check(tx('sticks.swap'), profile.swap_sticks, (value) => queuePatch({ swap_sticks: value })),
+    ),
+  );
 }

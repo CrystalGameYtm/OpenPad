@@ -13,6 +13,7 @@ export default [
         addEventListener: 'readonly', confirm: 'readonly', prompt: 'readonly', alert: 'readonly',
         Blob: 'readonly', URL: 'readonly', FileReader: 'readonly', console: 'readonly',
         tx: 'readonly', I18N: 'readonly',
+        localStorage: 'readonly', navigator: 'readonly',
       },
     },
     rules: {
@@ -20,4 +21,6 @@ export default [
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
     },
   },
+  // i18n.js is a classic script: it defines the globals I18N and tx for the modules.
+  { files: ['**/static/i18n.js'], languageOptions: { sourceType: 'script' } },
 ];
